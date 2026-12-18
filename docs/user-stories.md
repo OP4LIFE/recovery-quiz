@@ -45,11 +45,11 @@
 ### US-02 — Answer the questions
 > As a **quiz taker**, I want to answer short questions about my sleep, training, wellbeing and stress, so that the analysis reflects my habits.
 
-- [ ] A full run has **8–12 questions** in total (branching included)
-- [ ] All 4 areas are covered: **sleep, training, wellbeing, stress**
-- [ ] One question per screen, with a progress indicator (e.g. "4 / 10")
-- [ ] Answers are single choice or a scale (no free text), so they're quick and easy to validate
-- [ ] A typical run takes 2–3 minutes
+- [x] A full run has **8–12 questions** in total (branching included)
+- [x] All 4 areas are covered: **sleep, training, wellbeing, stress**
+- [ ] One question per screen, with a progress indicator (e.g. "4 / 10") — *needs the API (US-10) and frontend (M5)*
+- [x] Answers are single choice or a scale (no free text), so they're quick and easy to validate
+- [x] A typical run takes 2–3 minutes
 
 *Ref: "8–12 vprašanj o spanju, treningu, počutju in stresu"*
 
