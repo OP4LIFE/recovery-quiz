@@ -11,14 +11,21 @@ import (
 // be checked at this layer yet is skipped with the story that will cover it,
 // so `go test -v` shows the gap instead of hiding it.
 
-// fullRuns returns every sequence of questions a user can be asked.
-//
-// Until branching exists (US-03) there is exactly one run: every question in
-// bank order. When US-03 lands, this must enumerate every path, and all the
-// tests below then cover every path automatically.
+// fullRuns returns every sequence of questions a user can be asked: one per
+// path through the branches (US-03), so every test below covers every path.
 func fullRuns(t *testing.T) [][]Question {
 	t.Helper()
-	return [][]Question{DefaultBank().Questions()}
+	bank := DefaultBank()
+	var runs [][]Question
+	for _, p := range allPaths(t, bank) {
+		run := make([]Question, 0, len(p.answers))
+		for _, id := range p.questionIDs() {
+			q, _ := bank.Question(id)
+			run = append(run, q)
+		}
+		runs = append(runs, run)
+	}
+	return runs
 }
 
 func runIDs(run []Question) string {

@@ -102,6 +102,7 @@ func TestReleasedIDsAreStable(t *testing.T) {
 		"sleep_quality":      {"1", "2", "3", "4", "5"},
 		"screens_before_bed": {"rarely", "sometimes", "often", "daily"},
 		"training_sessions":  {"0", "1_2", "3", "4_5", "6_plus"},
+		"rest_days":          {"none", "one", "two_plus"},
 		"training_intensity": {"mostly_easy", "mixed", "mostly_hard", "all_hard"},
 		"recovery_routine":   {"always", "often", "rarely", "never"},
 		"energy_level":       {"1", "2", "3", "4", "5"},

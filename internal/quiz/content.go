@@ -15,6 +15,7 @@ const (
 	TagScreensBeforeBed     Tag = "screens_before_bed"
 	TagNoTraining           Tag = "no_training"
 	TagHighTrainingVolume   Tag = "high_training_volume"
+	TagNoRestDays           Tag = "no_rest_days"
 	TagHighIntensity        Tag = "high_intensity"
 	TagSkipsRecoveryRoutine Tag = "skips_recovery_routine"
 	TagLowEnergy            Tag = "low_energy"
@@ -26,12 +27,24 @@ const (
 // KnownTags lists every tag the content may use, in a fixed order.
 var KnownTags = []Tag{
 	TagShortSleep, TagPoorSleepQuality, TagScreensBeforeBed,
-	TagNoTraining, TagHighTrainingVolume, TagHighIntensity, TagSkipsRecoveryRoutine,
+	TagNoTraining, TagHighTrainingVolume, TagNoRestDays, TagHighIntensity, TagSkipsRecoveryRoutine,
 	TagLowEnergy, TagPersistentSoreness,
 	TagHighStress, TagLittleDowntime,
 }
 
-// defaultQuestions is the base question set, in the order it is asked.
+// Branch triggers (US-03): the answers to training_sessions that lead to
+// follow-up questions.
+var (
+	// trainsAtAll asks about intensity and recovery only of people who train.
+	trainsAtAll = []string{"1_2", "3", "4_5", "6_plus"}
+	// trainsOften asks about rest days only of people who train 4+ times a week.
+	trainsOften = []string{"4_5", "6_plus"}
+)
+
+// defaultQuestions is the question set, in the order it is asked. A question
+// with ShowIf is a follow-up and is skipped unless its trigger answer was
+// given; every path through it must still have MinQuestions-MaxQuestions
+// questions (the US-03 acceptance tests walk every path).
 //
 // IDs and option values are stored in sessions: never rename or remove one
 // that has been released. Add new ones instead.
@@ -94,10 +107,23 @@ func defaultQuestions() []Question {
 			},
 		},
 		{
-			ID:   "training_intensity",
-			Area: AreaTraining,
-			Kind: KindSingleChoice,
-			Text: "How hard are most of your sessions?",
+			ID:     "rest_days",
+			Area:   AreaTraining,
+			Kind:   KindSingleChoice,
+			Text:   "How many full rest days do you take in a typical week?",
+			ShowIf: &Condition{QuestionID: "training_sessions", Values: trainsOften},
+			Options: []Option{
+				{Value: "none", Label: "None", Points: 0, Tags: []Tag{TagNoRestDays}},
+				{Value: "one", Label: "One", Points: 2},
+				{Value: "two_plus", Label: "Two or more", Points: 3},
+			},
+		},
+		{
+			ID:     "training_intensity",
+			Area:   AreaTraining,
+			ShowIf: &Condition{QuestionID: "training_sessions", Values: trainsAtAll},
+			Kind:   KindSingleChoice,
+			Text:   "How hard are most of your sessions?",
 			Options: []Option{
 				{Value: "mostly_easy", Label: "Mostly easy", Points: 3},
 				{Value: "mixed", Label: "A mix of easy and hard", Points: 3},
@@ -106,10 +132,11 @@ func defaultQuestions() []Question {
 			},
 		},
 		{
-			ID:   "recovery_routine",
-			Area: AreaTraining,
-			Kind: KindSingleChoice,
-			Text: "After a hard session, how often do you cool down or take it easy the next day?",
+			ID:     "recovery_routine",
+			Area:   AreaTraining,
+			ShowIf: &Condition{QuestionID: "training_sessions", Values: trainsAtAll},
+			Kind:   KindSingleChoice,
+			Text:   "After a hard session, how often do you cool down or take it easy the next day?",
 			Options: []Option{
 				{Value: "always", Label: "Always", Points: 3},
 				{Value: "often", Label: "Often", Points: 2},

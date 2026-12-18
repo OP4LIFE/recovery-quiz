@@ -55,12 +55,13 @@ No personal data and no IP addresses are stored.
 
 | Area | Base questions | Branch example |
 |---|---|---|
-| Sleep | hours, quality, screen use before bed | poor quality → *"What most often disrupts your sleep?"* |
-| Training | sessions/week, intensity, rest days | trains ≥ 4×/week → *"How many rest days do you take?"* |
+| Sleep | hours, quality, screen use before bed | — (a "what disrupts your sleep?" follow-up was dropped: its answers are causes, not better or worse habits, so they don't score) |
+| Training | sessions/week, intensity, recovery routine | trains at all → intensity, recovery routine · trains ≥ 4×/week → *"How many full rest days do you take?"* |
 | Wellbeing | energy, muscle soreness | — |
 | Stress | stress level, time to unwind | — |
 
 Each answer option has **points (0–N)** and optional **tags** that trigger suggestions.
+A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no training) to 11 questions.
 Area score = sum of points ÷ maximum possible × 100. Total = weighted average of the area scores.
 Suggestion rules: `if tag(s) present → suggestion`, ranked by how weak the area is; 2–3 are picked and the answers that triggered each one are kept.
 

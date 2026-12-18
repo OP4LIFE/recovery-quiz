@@ -25,66 +25,48 @@ import (
 // firstValue is a valid answer to q.
 func firstValue(q Question) string { return q.Options[0].Value }
 
-// walk answers every question with its first option and returns the step the
-// client saw before each answer, plus the final one.
-func walk(t *testing.T) []Step {
-	t.Helper()
-	r := NewRun(DefaultBank())
-	var steps []Step
-	for i := 0; ; i++ {
-		s := r.Step()
-		steps = append(steps, s)
-		if s.Done {
-			return steps
-		}
-		if i > MaxQuestions {
-			t.Fatalf("run still not done after %d answers", i)
-		}
-		q, _ := r.Current()
-		mustSubmit(t, r, q.ID, firstValue(q))
-	}
-}
-
 // AC: The API returns one question at a time.
 func TestUS10_ReturnsOneQuestionAtATime(t *testing.T) {
 	bank := DefaultBank()
-	steps := walk(t)
-	asking, last := steps[:len(steps)-1], steps[len(steps)-1]
+	for _, p := range allPaths(t, bank) {
+		asking, last := p.steps[:len(p.steps)-1], p.steps[len(p.steps)-1]
+		seen := make(map[string]bool)
+		for i, s := range asking {
+			if s.Done || s.Question == nil {
+				t.Fatalf("%s: step %d: done=%v question=%v, want exactly one question", p, i, s.Done, s.Question)
+			}
+			if seen[s.Question.ID] {
+				t.Errorf("%s: step %d: question %q asked twice", p, i, s.Question.ID)
+			}
+			seen[s.Question.ID] = true
 
-	if len(asking) != bank.Len() {
-		t.Errorf("the client was asked %d questions, the bank has %d", len(asking), bank.Len())
-	}
-	seen := make(map[string]bool)
-	for i, s := range asking {
-		if s.Done || s.Question == nil {
-			t.Fatalf("step %d: done=%v question=%v, want exactly one question", i, s.Done, s.Question)
-		}
-		if seen[s.Question.ID] {
-			t.Errorf("step %d: question %q asked twice", i, s.Question.ID)
-		}
-		seen[s.Question.ID] = true
+			// Progress counts this path. Total may shrink when a branch is
+			// not taken (US-03), but never below the questions still asked.
+			if s.Progress.Answered != i {
+				t.Errorf("%s: step %d: answered = %d, want %d", p, i, s.Progress.Answered, i)
+			}
+			if s.Progress.Total < len(asking) {
+				t.Errorf("%s: step %d: total = %d, but the path has %d questions", p, i, s.Progress.Total, len(asking))
+			}
 
-		if want := (Progress{Answered: i, Total: bank.Len()}); s.Progress != want {
-			t.Errorf("step %d: progress = %+v, want %+v", i, s.Progress, want)
-		}
-
-		// The serialised step names exactly one question: no other question's
-		// text reaches the client before it is asked.
-		raw, err := json.Marshal(s)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, q := range bank.Questions() {
-			if q.ID != s.Question.ID && bytes.Contains(raw, []byte(q.Text)) {
-				t.Errorf("step %d (%q) also contains the text of %q", i, s.Question.ID, q.ID)
+			// The serialised step names exactly one question: no other
+			// question's text reaches the client before it is asked.
+			raw, err := json.Marshal(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, q := range bank.Questions() {
+				if q.ID != s.Question.ID && bytes.Contains(raw, []byte(q.Text)) {
+					t.Errorf("%s: step %d (%q) also contains the text of %q", p, i, s.Question.ID, q.ID)
+				}
 			}
 		}
-	}
-	if !last.Done || last.Question != nil {
-		t.Errorf("final step = %+v, want done with no question", last)
-	}
-	if want := (Progress{Answered: bank.Len(), Total: bank.Len()}); last.Progress != want {
-		t.Errorf("final progress = %+v, want %+v", last.Progress, want)
+		if !last.Done || last.Question != nil {
+			t.Errorf("%s: final step = %+v, want done with no question", p, last)
+		}
+		if want := (Progress{Answered: len(asking), Total: len(asking)}); last.Progress != want {
+			t.Errorf("%s: final progress = %+v, want %+v", p, last.Progress, want)
+		}
 	}
 }
 
@@ -147,20 +129,22 @@ func TestUS10_BankAndRulesStayOnServer(t *testing.T) {
 		checkFields(t, reflect.TypeOf(ClientOption{}), []string{"Label", "Value"})
 		checkFields(t, reflect.TypeOf(Progress{}), []string{"Answered", "Total"})
 
-		for i, s := range walk(t) {
-			raw, err := json.Marshal(s)
-			if err != nil {
-				t.Fatal(err)
-			}
-			lower := strings.ToLower(string(raw))
-			for _, key := range []string{`"points"`, `"tags"`, `"area"`} {
-				if strings.Contains(lower, key) {
-					t.Errorf("step %d JSON contains %s: %s", i, key, raw)
+		for _, p := range allPaths(t, DefaultBank()) {
+			for i, s := range p.steps {
+				raw, err := json.Marshal(s)
+				if err != nil {
+					t.Fatal(err)
 				}
+				lower := strings.ToLower(string(raw))
+				for _, key := range []string{`"points"`, `"tags"`, `"area"`, `"showif"`, `"show_if"`, `"condition"`} {
+					if strings.Contains(lower, key) {
+						t.Errorf("%s: step %d JSON contains %s: %s", p, i, key, raw)
+					}
+				}
+				// Tag values are not searched for: some equal question IDs
+				// (screens_before_bed), and the field allowlist above already
+				// keeps tags out.
 			}
-			// Tag values are not searched for: some equal question IDs
-			// (screens_before_bed), and the field allowlist above already
-			// keeps tags out.
 		}
 	})
 

@@ -1,5 +1,5 @@
 // Package quiz holds the domain core of the recovery quiz: the question bank,
-// and (in later stories) branching, validation, scoring and suggestions.
+// branching, and (in later stories) validation, scoring and suggestions.
 //
 // The package has no AWS or HTTP dependencies, so it can be tested on its own.
 package quiz
@@ -68,6 +68,29 @@ type Option struct {
 	Tags []Tag
 }
 
+// Condition makes a question a follow-up (US-03): it is asked only when an
+// earlier question was answered with one of Values.
+//
+// A follow-up whose trigger question was itself skipped is skipped too, so
+// branches can be chained.
+type Condition struct {
+	// QuestionID is the earlier question whose answer decides.
+	QuestionID string
+	// Values are the answers to QuestionID that trigger the follow-up, in a
+	// fixed order.
+	Values []string
+}
+
+// accepts reports whether value is one of the triggering answers.
+func (c Condition) accepts(value string) bool {
+	for _, v := range c.Values {
+		if v == value {
+			return true
+		}
+	}
+	return false
+}
+
 // Question is one quiz question. Its ID is stored in sessions, so it must
 // stay stable once released.
 type Question struct {
@@ -76,6 +99,10 @@ type Question struct {
 	Kind    Kind
 	Text    string
 	Options []Option
+	// ShowIf, when set, asks this question only if an earlier answer
+	// triggers it. Nil means the question is always asked. It never leaves
+	// the server (US-10).
+	ShowIf *Condition
 }
 
 // Option returns the option with the given value, if the question has one.
@@ -159,6 +186,28 @@ func (q Question) Validate() error {
 	default:
 		return wrap("unknown kind %q", q.Kind)
 	}
+
+	if c := q.ShowIf; c != nil {
+		if c.QuestionID == "" {
+			return wrap("condition names no question")
+		}
+		if c.QuestionID == q.ID {
+			return wrap("condition depends on the question itself")
+		}
+		if len(c.Values) == 0 {
+			return wrap("condition on %q has no values", c.QuestionID)
+		}
+		seenVal := make(map[string]bool, len(c.Values))
+		for _, v := range c.Values {
+			if v == "" {
+				return wrap("condition on %q has an empty value", c.QuestionID)
+			}
+			if seenVal[v] {
+				return wrap("condition on %q lists %q twice", c.QuestionID, v)
+			}
+			seenVal[v] = true
+		}
+	}
 	return nil
 }
 
@@ -173,5 +222,9 @@ func cloneQuestion(q Question) Question {
 		opts[i] = cloneOption(o)
 	}
 	q.Options = opts
+	if q.ShowIf != nil {
+		c := Condition{QuestionID: q.ShowIf.QuestionID, Values: append([]string(nil), q.ShowIf.Values...)}
+		q.ShowIf = &c
+	}
 	return q
 }

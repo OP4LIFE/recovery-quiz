@@ -56,10 +56,10 @@
 ### US-03 — Branching question
 > As a **quiz taker**, I want follow-up questions that fit my earlier answers, so that the quiz feels personal and stays relevant.
 
-- [ ] At least one question is shown **only** when a certain earlier answer was given
-  (e.g. *"How many hard sessions per week?"* only if the user trains at all; *"What wakes you up at night?"* only if their sleep quality is poor)
-- [ ] Users who don't trigger the branch never see that question
-- [ ] The total stays within 8–12 on every path
+- [x] At least one question is shown **only** when a certain earlier answer was given
+  (e.g. *"How many hard sessions per week?"* only if the user trains at all; *"What wakes you up at night?"* only if their sleep quality is poor) — *built: intensity and recovery questions only if the user trains; rest days only at 4+ sessions a week*
+- [x] Users who don't trigger the branch never see that question — *domain contract (`Run.Step`/`Submit`); the M3 handler only exposes it*
+- [x] The total stays within 8–12 on every path — *8 to 11 today; the progress total never grows during a run*
 
 *Ref: "Vsaj eno vprašanje je odvisno od prejšnjega odgovora"*
 

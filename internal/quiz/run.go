@@ -93,30 +93,55 @@ func (r *Run) Answers() []Answer {
 }
 
 // Progress returns how far the user is. Total is the length of the path the
-// user is on; once branching exists (US-03) it can change as answers come in.
+// user is on as far as it is known now: a follow-up counts until an answer
+// rules it out. So Total never grows during a run, it can only shrink when a
+// branch is not taken, and it equals Answered once the run is done.
 func (r *Run) Progress() Progress {
-	return Progress{Answered: len(r.answers), Total: len(r.answers) + r.remaining()}
+	_, remaining := r.plan()
+	return Progress{Answered: len(r.answers), Total: len(r.answers) + remaining}
 }
 
 // nextIndex is the bank index of the next question to ask, or -1 when the
-// run is finished. It is the single place that decides question order:
-// branching (US-03) plugs in here.
+// run is finished.
 func (r *Run) nextIndex() int {
-	answered := make(map[string]bool, len(r.answers))
-	for _, a := range r.answers {
-		answered[a.QuestionID] = true
-	}
-	for i, q := range r.bank.questions {
-		if !answered[q.ID] {
-			return i
-		}
-	}
-	return -1
+	next, _ := r.plan()
+	return next
 }
 
-// remaining counts the questions still to be asked on the current path.
-func (r *Run) remaining() int {
-	return len(r.bank.questions) - len(r.answers)
+// plan walks the bank in order and is the single place that decides question
+// order and branching (US-03). It returns the bank index of the next question
+// to ask (-1 when the run is finished) and how many questions are still to
+// be asked, counting follow-ups whose trigger is not answered yet.
+//
+// A question is skipped when its trigger was answered with a value that does
+// not trigger it, or when its trigger was itself skipped. Because a trigger
+// always comes earlier in the bank, it is decided before its follow-up is
+// reached. The walk follows bank order and only looks values up in maps, so
+// it is deterministic (US-13).
+func (r *Run) plan() (next, remaining int) {
+	given := make(map[string]string, len(r.answers))
+	for _, a := range r.answers {
+		given[a.QuestionID] = a.Value
+	}
+	skipped := make(map[string]bool)
+	next = -1
+	for i, q := range r.bank.questions {
+		if _, ok := given[q.ID]; ok {
+			continue
+		}
+		if c := q.ShowIf; c != nil {
+			v, answered := given[c.QuestionID]
+			if skipped[c.QuestionID] || (answered && !c.accepts(v)) {
+				skipped[q.ID] = true
+				continue
+			}
+		}
+		if next < 0 {
+			next = i
+		}
+		remaining++
+	}
+	return next, remaining
 }
 
 // Progress is how far a user is through the quiz, e.g. "4 / 10".

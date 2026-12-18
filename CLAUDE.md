@@ -8,13 +8,13 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
 - `docs/mvp-plan.md`: stack, architecture, draft API, data model, build order (milestones M1–M6 and the story order within each)
 - `docs/user-stories.md`: US-01..US-21 with acceptance criteria. Ticked boxes (`[x]`) are done; update them as part of each story
 - `internal/quiz/`: the domain core (no AWS):
-  - `question.go`: `Area`, `Kind`, `Tag`, `Option`, `Question`, validation
-  - `bank.go`: immutable, validated, ordered `Bank`
+  - `question.go`: `Area`, `Kind`, `Tag`, `Option`, `Condition`, `Question` (`ShowIf` makes it a follow-up), validation
+  - `bank.go`: immutable, validated, ordered `Bank`; a condition may only refer to an earlier question
   - `content.go`: the question content, tags (`Tag*` constants, `KnownTags`), `MinQuestions`/`MaxQuestions`, `DefaultBank()`
-  - `run.go`: `Run`, one user's answers in order; `Submit` is the only way forward; `ResumeRun` replays stored answers through the same checks
+  - `run.go`: `Run`, one user's answers in order; `Submit` is the only way forward; `ResumeRun` replays stored answers through the same checks; `plan()` is the one place that decides order and branching
   - `step.go`: `Step`/`ClientQuestion`/`ClientOption`, the client view (no points, tags or other questions)
 
-Not built yet: branching (US-03), validation errors as API errors (US-11), scoring and suggestions (US-06–08, US-13), Lambda handlers + DynamoDB (M3), SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
+Not built yet: validation errors as API errors (US-11), scoring and suggestions (US-06–08, US-13), Lambda handlers + DynamoDB (M3), SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
 ## Commands
 
@@ -38,6 +38,7 @@ Module name is `recoveryquiz` (`go 1.23` in `go.mod`). Standard library only so 
 ## Tests
 
 - Table-driven unit tests per file (`*_test.go`).
+- `paths_test.go` has `allPaths`, which walks every distinct path through a bank. Tests over "every run" must use it, so new follow-ups are covered automatically.
 - One acceptance test file per story, `usNN_acceptance_test.go`, with one test per acceptance criterion, run against the real `DefaultBank()`. When a criterion needs HTTP or the frontend, pin the domain contract now and note what the later milestone must check.
 
 ## Git workflow
