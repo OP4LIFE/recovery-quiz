@@ -6,9 +6,23 @@ The backend is Go, running serverless on AWS (Lambda behind an API Gateway HTTP 
 
 > The quiz gives general information about habits only. It does not replace a doctor's advice, and it stores no personal data.
 
-**Contents:** [Run it locally](#run-it-locally) · [Deploy to AWS](#deploy-to-aws) · [Architecture](#architecture) · [API](#api) · [Key decisions](#key-decisions) · [Unfinished parts](#unfinished-parts) · [Deviations from the required tech](#deviations-from-the-required-tech)
+**Contents:** [Demo](#demo) · [Run it locally](#run-it-locally) · [Deploy to AWS](#deploy-to-aws) · [Architecture](#architecture) · [API](#api) · [Key decisions](#key-decisions) · [Unfinished parts](#unfinished-parts) · [Deviations from the required tech](#deviations-from-the-required-tech)
 
 Planning documents: [docs/README.md](docs/README.md) (scope and personas), [docs/user-stories.md](docs/user-stories.md) (US-01..US-21 with acceptance criteria, ticked when done) and [docs/mvp-plan.md](docs/mvp-plan.md) (architecture, API, data model, scoring rules, build order).
+
+## Demo
+
+**Live:** [https://d2agid1w5wqfvd.cloudfront.net](https://d2agid1w5wqfvd.cloudfront.net)
+
+The `recovery-quiz` stack in eu-north-1, deployed from this repository with `scripts/deploy.sh` (see [Deploy to AWS](#deploy-to-aws)). It is made for a phone: open it on one, or in a desktop browser's device toolbar at 360 px wide. A run takes 2–3 minutes and needs no account; the session behind it holds only the answers and is deleted after 24 hours. Until US-07 and US-08 are built, the result screen shows the total score and its label (the API already returns the area scores and suggestions, see [Unfinished parts](#unfinished-parts)).
+
+After every redeploy, `scripts/smoke.sh <SiteUrl>` checks the stack, and the US-17 tests check that the demo still works and shows this commit:
+
+```
+LIVE_DEMO=1 REQUIRE_BROWSER=1 go test ./internal/frontend -run TestUS17 -count=1
+```
+
+They compare every file in `web/` with what the site serves, then take three whole quizzes on a 360 px screen in a headless browser against the live API. `DEMO_URL=<SiteUrl>` points them at another stack. Without `LIVE_DEMO` they only check this link, so `go test ./...` stays offline.
 
 ## Run it locally
 
@@ -36,6 +50,7 @@ Some tests need tools that a plain Go setup may not have. They skip without them
 | Layout on a 360 px screen (US-05) | Chrome, Chromium or Edge (on `PATH`, in the usual install folders, or `CHROME=<path>`) | `REQUIRE_BROWSER=1` |
 | Repository checks and secret scan (US-17) | git | `REQUIRE_GIT=1` |
 | DynamoDB store against DynamoDB Local | Docker | runs only with `DYNAMODB_ENDPOINT` set |
+| The live demo (US-17) | network access to the deployed stack, and a browser | runs only with `LIVE_DEMO=1` |
 
 The full frontend run:
 
@@ -193,7 +208,6 @@ This quiz deliberately collects no personal data: anonymous answers, deleted aft
 ## Unfinished parts
 
 - **The full results screen (US-07, US-08).** The API returns everything (`GET /sessions/{id}/result`: area scores and 2–3 suggestions with their reasons), but the result screen shows only the total and its label. The area bars (US-07) and the suggestion list with "because you answered…" (US-08) are still to build in `web/`.
-- **Demo (US-17).** A live link or a short recording of a full run on a phone-sized screen comes last, so it shows the final version.
 - **Later stories, out of the MVP:** going back to change an answer (US-18), sharing or saving a result (US-19), Slovenian and English (US-20; the API already sends codes, not texts, for labels and suggestion IDs) and rate limiting beyond the HTTP API's default throttle (US-21, e.g. AWS WAF rate-based rules).
 - **Not planned for the MVP:** a CI/CD pipeline (tests and `scripts/deploy.sh` run by hand), a custom domain, alarms and dashboards.
 

@@ -11,7 +11,7 @@ import (
 // US-17 AC1: a public Git repository with no AWS keys (.gitignore set up; a
 // secret scan done before pushing). These tests are that scan: they run with
 // go test ./..., so every commit is checked before it can be pushed.
-// AC2 (a live URL or a recording) is the demo at the end of M6.
+// AC2 (the live demo) is in internal/frontend/us17_acceptance_test.go.
 
 // Paths that must never be committed: each is forbidden by forbiddenPath and
 // ignored by .gitignore. The binaries are what `go build ./cmd/...` and

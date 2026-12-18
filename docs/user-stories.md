@@ -217,6 +217,6 @@
 > As a **reviewer**, I want a live link or a short video and a repo without secrets.
 
 - [x] A public Git repository with no AWS keys (`.gitignore` set up; a secret scan done before pushing) — *`internal/repocheck/us17_acceptance_test.go`, part of `go test ./...`: `.gitignore` keeps keys, `.env*`, `samconfig.*`, `.aws-sam/`, `.claude/`, the brief and build outputs out; no tracked file is ignored; a secret scan over the files to commit and every commit in the history (contents, paths, messages); `scripts/secret-scan.sh` runs it before a push. The repo is ready to publish; it goes public with the first push (no remote yet)*
-- [ ] A live URL, or a short screen recording of a full run on a phone-sized screen
+- [x] A live URL, or a short screen recording of a full run on a phone-sized screen — *a live URL: https://d2agid1w5wqfvd.cloudfront.net, the `recovery-quiz` stack, linked first in `README.md` (Demo). `internal/frontend/us17_acceptance_test.go`: the README links one CloudFront site (always); with `LIVE_DEMO=1`, the site serves this commit's `web/` byte for byte, and three whole quizzes run on a 360 px screen in a headless browser against the live API and DynamoDB*
 
 *Ref: "Kaj oddaš"*

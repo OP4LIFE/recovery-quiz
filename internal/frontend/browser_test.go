@@ -5,6 +5,7 @@ import (
 	"html"
 	"html/template"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,8 +94,9 @@ addEventListener("message", (e) => {
 </body></html>
 `))
 
-// withScript wraps a site's handler so that the page at / also loads the
-// module at scriptPath (after main.js), served from the file src, and so
+// withScript wraps a site's handler so that the page at / (as the handler
+// serves it) also loads the module at scriptPath (after main.js), served
+// from the file src, and so
 // that framePath serves the frame page. The quiz page's CSP allows the
 // script: it is on the same origin.
 func withScript(scriptPath, src string) func(http.Handler) http.Handler {
@@ -114,14 +116,24 @@ func withScript(scriptPath, src string) func(http.Handler) http.Handler {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				framePage.Execute(w, map[string]any{"Src": "/?" + q.Encode(), "Width": width, "Height": height})
 			case "/":
-				page, err := os.ReadFile(filepath.Join(webDir, "index.html"))
-				if err != nil {
-					http.Error(w, err.Error(), http.StatusInternalServerError)
+				// The page next serves (web/index.html locally, the live
+				// one through a proxy), whole and uncompressed, with the
+				// script added.
+				in := r.Clone(r.Context())
+				for _, h := range []string{"Accept-Encoding", "If-Modified-Since", "If-None-Match", "Range"} {
+					in.Header.Del(h)
+				}
+				rec := httptest.NewRecorder()
+				next.ServeHTTP(rec, in)
+				page := rec.Body.String()
+				if rec.Code != http.StatusOK || !strings.Contains(page, "</body>") {
+					http.Error(w, "the quiz page is missing: "+strconv.Itoa(rec.Code), http.StatusBadGateway)
 					return
 				}
 				tag := `<script type="module" src="` + scriptPath + `"></script>`
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				w.Write([]byte(strings.Replace(string(page), "</body>", tag+"\n</body>", 1)))
+				w.Header().Set("Cache-Control", "no-store")
+				w.Write([]byte(strings.Replace(page, "</body>", tag+"\n</body>", 1)))
 			case scriptPath:
 				js, err := os.ReadFile(src)
 				if err != nil {
