@@ -196,10 +196,10 @@
 ### US-15 — Tests
 > As the **developer**, I want automated tests for scoring and branching, so that I can change rules safely.
 
-- [ ] Table-driven Go tests for scoring: best case, worst case, mixed case and boundary values (0 / 100)
-- [ ] Tests for branching: the follow-up question appears or doesn't, and the question count stays within 8–12 on **every** path
-- [ ] Tests for validation and idempotency (an invalid answer, a duplicate answer, a conflicting answer)
-- [ ] `go test ./...` passes
+- [x] Table-driven Go tests for scoring: best case, worst case, mixed case and boundary values (0 / 100) — *`TestUS15_ScoringCases`: hand-worked cases on the real bank; 0 and 100 only for all-worst / all-best answers*
+- [x] Tests for branching: the follow-up question appears or doesn't, and the question count stays within 8–12 on **every** path — *`TestUS15_Branching` pins the question sequence of every path (`us15Paths`)*
+- [x] Tests for validation and idempotency (an invalid answer, a duplicate answer, a conflicting answer) — *domain contract at every step of every path: refused, run unchanged, stored answer kept. M3 (US-12) adds the storage tests: identical repeat → same response, conflict → 409, concurrent answers against DynamoDB Local*
+- [x] `go test ./...` passes
 
 *Ref: "Testi: vsaj za točkovanje in razvejanje vprašanj"*
 

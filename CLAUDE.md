@@ -46,6 +46,7 @@ Module name is `recoveryquiz` (`go 1.23` in `go.mod`). Standard library only so 
 ## Tests
 
 - Table-driven unit tests per file (`*_test.go`).
+- `us15_acceptance_test.go` is the regression net for rule changes: hand-worked scores and `us15Paths`, the exact question sequence of every path. A new branch or follow-up must update `us15Paths` on purpose.
 - `paths_test.go` has `allPaths`, which walks every distinct path through a bank. Tests over "every run" must use it, so new follow-ups are covered automatically.
 - One acceptance test file per story, `usNN_acceptance_test.go`, with one test per acceptance criterion, run against the real `DefaultBank()`. Put it in the package the story is about (US-11's is in `internal/api`, with its own small path walker because `allPaths` is internal to `quiz`). When a criterion needs HTTP or the frontend, pin the domain contract now and note what the later milestone must check.
 
