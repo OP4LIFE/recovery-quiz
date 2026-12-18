@@ -217,7 +217,7 @@ func TestUS07_AreaScoreReflectsOnlyItsOwnAnswers(t *testing.T) {
 // per area, in a fixed order, with an integer 0-100 that can be used as a bar
 // length directly, and nothing about points or tags.
 func TestUS07_ScoresAreReadyToDrawAsBars(t *testing.T) {
-	checkFields(t, reflect.TypeOf(Score{}), []string{"Areas", "Total"})
+	checkFields(t, reflect.TypeOf(Score{}), []string{"Areas", "Label", "Total"})
 	checkFields(t, reflect.TypeOf(AreaScore{}), []string{"Area", "Score"})
 
 	for _, sr := range scoredRuns(t) {
@@ -230,7 +230,8 @@ func TestUS07_ScoresAreReadyToDrawAsBars(t *testing.T) {
 			t.Fatal(err)
 		}
 		var got struct {
-			Total int `json:"total"`
+			Total int    `json:"total"`
+			Label string `json:"label"`
 			Areas []struct {
 				Area  string `json:"area"`
 				Score int    `json:"score"`

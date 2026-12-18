@@ -138,7 +138,7 @@ func TestScore(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := mustScore(t, finished(t, scoreBank(t), tt.values...))
-			want := Score{Total: tt.wantTotal}
+			want := Score{Total: tt.wantTotal, Label: LabelFor(tt.wantTotal)}
 			for i, a := range Areas {
 				want.Areas = append(want.Areas, AreaScore{Area: a, Score: tt.wantAreas[i]})
 			}
@@ -254,8 +254,76 @@ func TestScoreJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"total":70,"areas":[{"area":"sleep","score":80},{"area":"training","score":33},{"area":"wellbeing","score":100},{"area":"stress","score":67}]}`
+	want := `{"total":70,"label":"fair","areas":[{"area":"sleep","score":80},{"area":"training","score":33},{"area":"wellbeing","score":100},{"area":"stress","score":67}]}`
 	if string(raw) != want {
 		t.Errorf("JSON = %s\nwant   %s", raw, want)
+	}
+}
+
+func TestLabelFor(t *testing.T) {
+	tests := []struct {
+		total int
+		want  Label
+	}{
+		{-1, LabelNeedsAttention},
+		{0, LabelNeedsAttention},
+		{30, LabelNeedsAttention},
+		{49, LabelNeedsAttention},
+		{50, LabelFair},
+		{70, LabelFair},
+		{74, LabelFair},
+		{75, LabelGood},
+		{100, LabelGood},
+		{101, LabelGood},
+	}
+	for _, tt := range tests {
+		if got := LabelFor(tt.total); got != tt.want {
+			t.Errorf("LabelFor(%d) = %q, want %q", tt.total, got, tt.want)
+		}
+	}
+}
+
+// The bands must start at 0, rise strictly, stay inside 0-100 and use each
+// label once, so every total has exactly one label and a higher total never
+// gets a worse one.
+func TestLabelBands(t *testing.T) {
+	if len(labelBands) == 0 || labelBands[0].Min != 0 {
+		t.Fatalf("first band must start at 0: %+v", labelBands)
+	}
+	seen := make(map[Label]bool)
+	for i, b := range labelBands {
+		if i > 0 && b.Min <= labelBands[i-1].Min {
+			t.Errorf("band %d (min %d) does not start above band %d (min %d)", i, b.Min, i-1, labelBands[i-1].Min)
+		}
+		if b.Min < 0 || b.Min > 100 {
+			t.Errorf("band %d starts at %d, outside 0-100", i, b.Min)
+		}
+		if b.Label == "" || seen[b.Label] {
+			t.Errorf("band %d label %q is empty or repeated", i, b.Label)
+		}
+		seen[b.Label] = true
+	}
+	want := []Label{LabelNeedsAttention, LabelFair, LabelGood}
+	if len(labelBands) != len(want) {
+		t.Fatalf("%d bands, want %d", len(labelBands), len(want))
+	}
+	for i, l := range want {
+		if labelBands[i].Label != l {
+			t.Errorf("band %d is %q, want %q (worst to best)", i, labelBands[i].Label, l)
+		}
+	}
+}
+
+// Label codes are part of the API (the client picks its text by them), so
+// they must never change.
+func TestLabelCodesAreStable(t *testing.T) {
+	for l, want := range map[Label]string{
+		LabelNeedsAttention: "needs_attention",
+		LabelFair:           "fair",
+		LabelGood:           "good",
+	} {
+		if string(l) != want {
+			t.Errorf("label code %q, want %q", l, want)
+		}
 	}
 }

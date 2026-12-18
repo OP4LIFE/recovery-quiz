@@ -13,11 +13,11 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
   - `content.go`: the question content, tags (`Tag*` constants, `KnownTags`), `MinQuestions`/`MaxQuestions`, `DefaultBank()`
   - `run.go`: `Run`, one user's answers in order; `Submit` is the only way forward; `ResumeRun` replays stored answers through the same checks; `plan()` is the one place that decides order and branching
   - `step.go`: `Step`/`ClientQuestion`/`ClientOption`, the client view (no points, tags or other questions)
-  - `score.go`: `Run.Score` (finished runs only, else `ErrNotFinished`): area scores against the path's maximum, `TotalFrom` (weighted average, `areaWeights`), half-up integer rounding
+  - `score.go`: `Run.Score` (finished runs only, else `ErrNotFinished`): area scores against the path's maximum, `TotalFrom` (weighted average, `areaWeights`), `LabelFor` (total → `Label` code via `labelBands`), half-up integer rounding
 
 - `internal/api/`: transport layer, standard library only (no AWS): `DecodeAnswer` (strict body parsing), `ErrorFor` (domain error → status, stable `Code*`, fixed message), `SubmitAnswer` (decode + `Run.Submit` + next `Step`). M3 handlers call it and add storage
 
-Not built yet: the overall score label (US-06), suggestions (US-08), `scoringVersion` (US-13), Lambda handlers + DynamoDB (M3), SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
+Not built yet: suggestions (US-08), `scoringVersion` (US-13), Lambda handlers + DynamoDB (M3), SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
 ## Commands
 

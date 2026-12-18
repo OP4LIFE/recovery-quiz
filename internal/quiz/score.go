@@ -27,7 +27,48 @@ type AreaScore struct {
 	Score int  `json:"score"`
 }
 
-// Score is a finished run's result: the total and one score per area.
+// Label is a short verdict on the total score (US-06). It is a stable code:
+// the client shows its own text for it (English: "Needs attention", "Fair",
+// "Good"), so the wording can change or be translated without touching
+// results. Codes are part of the API: never rename or remove one.
+type Label string
+
+const (
+	LabelNeedsAttention Label = "needs_attention"
+	LabelFair           Label = "fair"
+	LabelGood           Label = "good"
+)
+
+// labelBand gives every total from Min up to the next band's Min its label.
+type labelBand struct {
+	Min   int
+	Label Label
+}
+
+// labelBands splits 0-100 into labels, ordered by Min ascending; the first
+// band starts at 0 (a test checks both). Changing a bound changes results,
+// so it needs a new scoring version (US-13).
+var labelBands = []labelBand{
+	{Min: 0, Label: LabelNeedsAttention},
+	{Min: 50, Label: LabelFair},
+	{Min: 75, Label: LabelGood},
+}
+
+// LabelFor is the label of a total score: 0-49 needs attention, 50-74 fair,
+// 75-100 good. A total below 0 gets the lowest label and above 100 the
+// highest, though Score never produces one.
+func LabelFor(total int) Label {
+	l := labelBands[0].Label
+	for _, b := range labelBands {
+		if total >= b.Min {
+			l = b.Label
+		}
+	}
+	return l
+}
+
+// Score is a finished run's result: the total with its label, and one score
+// per area.
 //
 // The formula (US-07; also in docs/mvp-plan.md):
 //
@@ -40,9 +81,11 @@ type AreaScore struct {
 //     recomputed from them.
 //
 // Rounding is half up, in integer arithmetic, so the result is exact and
-// deterministic (US-13).
+// deterministic (US-13). Label = LabelFor(Total) (US-06).
 type Score struct {
-	Total int `json:"total"`
+	// Total is the overall score, an integer 0-100 (US-06).
+	Total int   `json:"total"`
+	Label Label `json:"label"`
 	// Areas has one entry per area, in the order of Areas.
 	Areas []AreaScore `json:"areas"`
 }
@@ -73,6 +116,7 @@ func (r *Run) Score() (Score, error) {
 		s.Areas = append(s.Areas, AreaScore{Area: area, Score: roundDiv(100*earned[area], possible[area])})
 	}
 	s.Total = TotalFrom(s.Areas)
+	s.Label = LabelFor(s.Total)
 	return s, nil
 }
 

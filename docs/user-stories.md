@@ -93,9 +93,9 @@
 ### US-06 — Overall score
 > As a **quiz taker**, I want one overall recovery score from 0 to 100, so that I can see at a glance where I stand.
 
-- [ ] The score is an integer from 0 to 100
-- [ ] It comes with a short label (e.g. *Needs attention / Fair / Good*)
-- [ ] It is calculated on the server, not in the browser
+- [x] The score is an integer from 0 to 100 — *`Score.Total`, the weighted average of the area scores (US-07), half-up integer rounding*
+- [x] It comes with a short label (e.g. *Needs attention / Fair / Good*) — *`Score.Label`: a stable code from `LabelFor(total)`: 0–49 `needs_attention`, 50–74 `fair`, 75–100 `good`; the frontend (M5) shows its own text for each code*
+- [x] It is calculated on the server, not in the browser — *only `Run.Score` in Go computes it, from the stored answers, once the run is finished; `Step` carries nothing to compute it from. M3's `GET /result` must return it as is, and M5 must display it without computing anything*
 
 *Ref: "oceno od 0 do 100"*
 
