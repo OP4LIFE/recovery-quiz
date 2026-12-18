@@ -47,7 +47,11 @@ scripts/deploy.sh [stack-name]          # default recovery-quiz; prints the Site
 scripts/smoke.sh https://<id>.cloudfront.net
 ```
 
-Run them in Bash (Git Bash on Windows). A new DynamoDB call in `internal/session/dynamo` must be added to `dynamo.API` and to the function's policy in `template.yaml` (`TestTemplateFunctionPermissions`). A new API route must start with `/sessions` or get its own CloudFront behavior (`TestTemplateRoutesReachHandler`).
+Run them in Bash (Git Bash on Windows, where `deploy.sh` falls back to `sam.cmd`). Credentials and Region come from the AWS CLI profile (eu-north-1 here); `--resolve-s3` lets SAM keep its own artifact bucket (`aws-sam-cli-managed-default`), so no bucket name or account ID is ever in the repo. Run AWS CLI commands of your own through the AWS MCP server, not Bash.
+
+**Live stack:** `recovery-quiz` in eu-north-1, deployed in M4 and kept running on purpose; its `SiteUrl` is in the stack outputs. Redeploy with `scripts/deploy.sh` (same stack name) and run `scripts/smoke.sh <SiteUrl>` after; never create a second stack. Nothing in it bills hourly (Lambda, HTTP API, on-demand DynamoDB, S3, CloudFront), so idle cost is near zero. Ask before deploying or changing it. To remove it: empty the web bucket, then `sam delete --stack-name recovery-quiz`.
+
+`go test -short` skips the Lambda cross-compile in `TestUS14_DeploysWithSam`. A new DynamoDB call in `internal/session/dynamo` must be added to `dynamo.API` and to the function's policy in `template.yaml` (`TestTemplateFunctionPermissions`). A new API route must start with `/sessions` or get its own CloudFront behavior (`TestTemplateRoutesReachHandler`).
 
 ### DynamoDB Local
 
@@ -144,7 +148,7 @@ Where this guidance conflicts with the project's own instructions, the project's
 
 ### Help level
 
-- help_level (required): LOW, MEDIUM, or HIGH. While a user is building, you MUST ask the user: "How much guidance would you like from me? Low (I only flag security risks), medium (I ask a couple of clarifying questions if something seems off), or high (I explain what I'm doing, suggest alternatives, and flag best practices)."
+- help_level (required): LOW, MEDIUM, or HIGH. **Saved: MEDIUM** (chosen by the user on 2026-12-18; don't ask again). While a user is building, you MUST ask the user: "How much guidance would you like from me? Low (I only flag security risks), medium (I ask a couple of clarifying questions if something seems off), or high (I explain what I'm doing, suggest alternatives, and flag best practices)."
 
 You CAN update this rule file to save a user's help_level.
 
