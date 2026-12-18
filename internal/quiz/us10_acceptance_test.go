@@ -1,0 +1,251 @@
+package quiz
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// Acceptance tests for US-10: "The server chooses the questions"
+// (docs/user-stories.md). One test per acceptance criterion, run against the
+// real question bank.
+//
+// The HTTP API does not exist yet (M3). These tests pin the domain contract
+// the API will expose: Run.Step is what the client gets, Run.Submit is the
+// only way forward. The M3 handler tests must check the same criteria over
+// HTTP.
+
+// firstValue is a valid answer to q.
+func firstValue(q Question) string { return q.Options[0].Value }
+
+// walk answers every question with its first option and returns the step the
+// client saw before each answer, plus the final one.
+func walk(t *testing.T) []Step {
+	t.Helper()
+	r := NewRun(DefaultBank())
+	var steps []Step
+	for i := 0; ; i++ {
+		s := r.Step()
+		steps = append(steps, s)
+		if s.Done {
+			return steps
+		}
+		if i > MaxQuestions {
+			t.Fatalf("run still not done after %d answers", i)
+		}
+		q, _ := r.Current()
+		mustSubmit(t, r, q.ID, firstValue(q))
+	}
+}
+
+// AC: The API returns one question at a time.
+func TestUS10_ReturnsOneQuestionAtATime(t *testing.T) {
+	bank := DefaultBank()
+	steps := walk(t)
+	asking, last := steps[:len(steps)-1], steps[len(steps)-1]
+
+	if len(asking) != bank.Len() {
+		t.Errorf("the client was asked %d questions, the bank has %d", len(asking), bank.Len())
+	}
+	seen := make(map[string]bool)
+	for i, s := range asking {
+		if s.Done || s.Question == nil {
+			t.Fatalf("step %d: done=%v question=%v, want exactly one question", i, s.Done, s.Question)
+		}
+		if seen[s.Question.ID] {
+			t.Errorf("step %d: question %q asked twice", i, s.Question.ID)
+		}
+		seen[s.Question.ID] = true
+
+		if want := (Progress{Answered: i, Total: bank.Len()}); s.Progress != want {
+			t.Errorf("step %d: progress = %+v, want %+v", i, s.Progress, want)
+		}
+
+		// The serialised step names exactly one question: no other question's
+		// text reaches the client before it is asked.
+		raw, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range bank.Questions() {
+			if q.ID != s.Question.ID && bytes.Contains(raw, []byte(q.Text)) {
+				t.Errorf("step %d (%q) also contains the text of %q", i, s.Question.ID, q.ID)
+			}
+		}
+	}
+	if !last.Done || last.Question != nil {
+		t.Errorf("final step = %+v, want done with no question", last)
+	}
+	if want := (Progress{Answered: bank.Len(), Total: bank.Len()}); last.Progress != want {
+		t.Errorf("final progress = %+v, want %+v", last.Progress, want)
+	}
+}
+
+// AC: The client cannot ask for an arbitrary question or skip ahead.
+func TestUS10_ClientCannotPickOrSkipQuestions(t *testing.T) {
+	bank := DefaultBank()
+	all := bank.Questions()
+	r := NewRun(bank)
+
+	for pos := 0; !r.Done(); pos++ {
+		cur, _ := r.Current()
+		before := r.Step()
+
+		// Answering any other question, earlier or later, with a value that
+		// would be valid for it, is refused and changes nothing.
+		attempts := []Answer{{QuestionID: "unknown_question", Value: "1"}}
+		for _, q := range all {
+			if q.ID != cur.ID {
+				attempts = append(attempts, Answer{QuestionID: q.ID, Value: firstValue(q)})
+			}
+		}
+		for _, a := range attempts {
+			if err := r.Submit(a.QuestionID, a.Value); !errors.Is(err, ErrNotCurrentQuestion) {
+				t.Errorf("at %q, answering %q: error = %v, want %v", cur.ID, a.QuestionID, err, ErrNotCurrentQuestion)
+			}
+			if after := r.Step(); !reflect.DeepEqual(after, before) {
+				t.Fatalf("at %q, answering %q moved the run to %+v", cur.ID, a.QuestionID, after)
+			}
+		}
+
+		// The only way forward is to answer the current question.
+		mustSubmit(t, r, cur.ID, firstValue(cur))
+		if r.Progress().Answered != pos+1 {
+			t.Fatalf("after answering %q, answered = %d, want %d", cur.ID, r.Progress().Answered, pos+1)
+		}
+	}
+
+	// A stored session cannot be used to jump ahead either.
+	if _, err := ResumeRun(bank, []Answer{{all[1].ID, firstValue(all[1])}}); !errors.Is(err, ErrNotCurrentQuestion) {
+		t.Errorf("resuming with a skipped question: error = %v, want %v", err, ErrNotCurrentQuestion)
+	}
+
+	// Structural guard: Run offers the client no way to fetch a question by
+	// ID or jump to a position. Adding an exported method to Run must be a
+	// conscious choice that keeps this criterion, so update this list only
+	// after checking that.
+	wantMethods := []string{"Answers", "Current", "Done", "Progress", "Step", "Submit"}
+	if got := exportedMethods(reflect.TypeOf(&Run{})); !reflect.DeepEqual(got, wantMethods) {
+		t.Errorf("Run's exported methods = %v, want %v", got, wantMethods)
+	}
+}
+
+// AC: The question bank and branching rules live only in the Go backend.
+func TestUS10_BankAndRulesStayOnServer(t *testing.T) {
+	t.Run("client view carries no scoring or rules", func(t *testing.T) {
+		// Only these fields may ever be sent. Points, tags and branch
+		// conditions must stay server-side.
+		checkFields(t, reflect.TypeOf(Step{}), []string{"Done", "Progress", "Question"})
+		checkFields(t, reflect.TypeOf(ClientQuestion{}), []string{"ID", "Kind", "Options", "Text"})
+		checkFields(t, reflect.TypeOf(ClientOption{}), []string{"Label", "Value"})
+		checkFields(t, reflect.TypeOf(Progress{}), []string{"Answered", "Total"})
+
+		for i, s := range walk(t) {
+			raw, err := json.Marshal(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lower := strings.ToLower(string(raw))
+			for _, key := range []string{`"points"`, `"tags"`, `"area"`} {
+				if strings.Contains(lower, key) {
+					t.Errorf("step %d JSON contains %s: %s", i, key, raw)
+				}
+			}
+			// Tag values are not searched for: some equal question IDs
+			// (screens_before_bed), and the field allowlist above already
+			// keeps tags out.
+		}
+	})
+
+	t.Run("no copy of the bank outside Go code", func(t *testing.T) {
+		// The frontend and any config must get questions from the API, never
+		// from their own copy. Docs are allowed to quote questions.
+		root := moduleRoot(t)
+		texts := make([]string, 0, DefaultBank().Len())
+		for _, q := range DefaultBank().Questions() {
+			texts = append(texts, q.Text)
+		}
+		skipDirs := map[string]bool{".git": true, "docs": true, "node_modules": true, ".aws-sam": true}
+		sourceExt := map[string]bool{
+			".js": true, ".mjs": true, ".cjs": true, ".ts": true, ".tsx": true, ".jsx": true,
+			".vue": true, ".svelte": true, ".html": true, ".css": true,
+			".json": true, ".yaml": true, ".yml": true, ".toml": true,
+		}
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if path != root && (skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !sourceExt[strings.ToLower(filepath.Ext(path))] {
+				return nil
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			for _, text := range texts {
+				if bytes.Contains(data, []byte(text)) {
+					rel, _ := filepath.Rel(root, path)
+					t.Errorf("%s contains question text %q; questions must come from the Go backend", rel, text)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func exportedMethods(typ reflect.Type) []string {
+	var names []string
+	for i := 0; i < typ.NumMethod(); i++ {
+		names = append(names, typ.Method(i).Name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func checkFields(t *testing.T, typ reflect.Type, want []string) {
+	t.Helper()
+	var got []string
+	for i := 0; i < typ.NumField(); i++ {
+		got = append(got, typ.Field(i).Name)
+	}
+	sort.Strings(got)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s fields = %v, want %v: only these may be sent to the client", typ.Name(), got, want)
+	}
+}
+
+// moduleRoot finds the directory holding go.mod, walking up from the test's
+// working directory (the package directory).
+func moduleRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("go.mod not found above the test directory")
+		}
+		dir = parent
+	}
+}

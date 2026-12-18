@@ -47,7 +47,7 @@
 
 - [x] A full run has **8–12 questions** in total (branching included)
 - [x] All 4 areas are covered: **sleep, training, wellbeing, stress**
-- [ ] One question per screen, with a progress indicator (e.g. "4 / 10") — *needs the API (US-10) and frontend (M5)*
+- [ ] One question per screen, with a progress indicator (e.g. "4 / 10") — *progress is in `Run.Step` (US-10); needs the frontend (M5)*
 - [x] Answers are single choice or a scale (no free text), so they're quick and easy to validate
 - [x] A typical run takes 2–3 minutes
 
@@ -141,9 +141,9 @@
 ### US-10 — The server chooses the questions
 > As the **developer**, I want the server to decide the next question, so that the branching logic can't be bypassed or tampered with.
 
-- [ ] The API returns one question at a time
-- [ ] The client cannot ask for an arbitrary question or skip ahead
-- [ ] The question bank and branching rules live only in the Go backend
+- [x] The API returns one question at a time — *domain contract (`Run.Step`); the M3 handler only exposes it*
+- [x] The client cannot ask for an arbitrary question or skip ahead
+- [x] The question bank and branching rules live only in the Go backend
 
 *Ref: "Logika na strežniku: izbira vprašanj"*
 
