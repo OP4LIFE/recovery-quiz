@@ -6,8 +6,8 @@ import (
 )
 
 // Errors returned when an answer is refused. The run is unchanged after any
-// of them. Callers match them with errors.Is; the HTTP layer maps them to 4xx
-// responses (US-11).
+// of them. Callers match them with errors.Is; api.ErrorFor maps them to 4xx
+// responses (US-11), so a new one must be mapped there too.
 var (
 	// ErrNotCurrentQuestion means the answer is for a question other than the
 	// one the server is asking now: an unknown ID, a later question (skipping

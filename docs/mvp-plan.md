@@ -36,6 +36,15 @@ Browser (mobile) ──HTTPS──> CloudFront ──> S3 (static frontend)
 | `GET` | `/sessions/{id}/result` | `{ total, areas{}, suggestions[{ text, because[] }], scoringVersion }` |
 
 **Error rules:** `400` invalid input · `404` unknown or expired session · `409` conflicting answer, or the session is already finished.
+Every error body is `{"error":{"code","message"}}`; the frontend picks its text by `code` (US-11, `internal/api`):
+
+| Status | Code | When |
+|---|---|---|
+| `400` | `invalid_request` | The body is not exactly `{questionId, value}` with two non-empty strings, or is over 1 KiB |
+| `400` | `invalid_option` | `value` is not an option of the current question |
+| `409` | `not_current_question` | `questionId` is not the current question (skipping ahead, unknown, or already answered; US-12 makes an identical repeat a success) |
+| `409` | `quiz_finished` | The session has no more questions |
+| `500` | `internal_error` | Anything else; details go to the logs only |
 
 ## Data model (one DynamoDB item per session)
 

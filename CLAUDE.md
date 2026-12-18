@@ -14,7 +14,9 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
   - `run.go`: `Run`, one user's answers in order; `Submit` is the only way forward; `ResumeRun` replays stored answers through the same checks; `plan()` is the one place that decides order and branching
   - `step.go`: `Step`/`ClientQuestion`/`ClientOption`, the client view (no points, tags or other questions)
 
-Not built yet: validation errors as API errors (US-11), scoring and suggestions (US-06–08, US-13), Lambda handlers + DynamoDB (M3), SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
+- `internal/api/`: transport layer, standard library only (no AWS): `DecodeAnswer` (strict body parsing), `ErrorFor` (domain error → status, stable `Code*`, fixed message), `SubmitAnswer` (decode + `Run.Submit` + next `Step`). M3 handlers call it and add storage
+
+Not built yet: scoring and suggestions (US-06–08, US-13), Lambda handlers + DynamoDB (M3), SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
 ## Commands
 
@@ -34,12 +36,13 @@ Module name is `recoveryquiz` (`go 1.23` in `go.mod`). Standard library only so 
 - **Content limits.** Every path through the quiz has 8–12 questions across sleep, training, wellbeing and stress. Answers are single choice or a scale, never free text. General habits only: no diagnoses, medication, supplements, doses or personal data.
 - **Tags are constants.** Suggestion rules refer to `Tag*` constants, so a typo fails to compile. Add new tags to `KnownTags`.
 - **Invalid input leaves state unchanged.** Rejected submits must not modify a `Run`.
+- **New domain errors need a mapping.** Every exported `Err*` in `internal/quiz` must be listed in `api.rejections` with a 4xx and in `domainErrors` in `errors_test.go` (a test parses the package to enforce this). Error codes are stable; messages are fixed sentences that never echo input.
 
 ## Tests
 
 - Table-driven unit tests per file (`*_test.go`).
 - `paths_test.go` has `allPaths`, which walks every distinct path through a bank. Tests over "every run" must use it, so new follow-ups are covered automatically.
-- One acceptance test file per story, `usNN_acceptance_test.go`, with one test per acceptance criterion, run against the real `DefaultBank()`. When a criterion needs HTTP or the frontend, pin the domain contract now and note what the later milestone must check.
+- One acceptance test file per story, `usNN_acceptance_test.go`, with one test per acceptance criterion, run against the real `DefaultBank()`. Put it in the package the story is about (US-11's is in `internal/api`, with its own small path walker because `allPaths` is internal to `quiz`). When a criterion needs HTTP or the frontend, pin the domain contract now and note what the later milestone must check.
 
 ## Git workflow
 

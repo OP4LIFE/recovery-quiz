@@ -150,11 +150,11 @@
 ### US-11 — Validate answers
 > As the **developer**, I want every answer checked on the server, so that invalid input never corrupts a session.
 
-- [ ] It rejects answers to a question that isn't the current one
-- [ ] It rejects option values that don't exist, and malformed JSON
-- [ ] It rejects answers to a finished session
-- [ ] Each rejection returns a clear `4xx` error with a short message; the session stays unchanged
-- [ ] The frontend shows a friendly message and lets the user retry
+- [x] It rejects answers to a question that isn't the current one — *`409 not_current_question`; domain contract (`api.SubmitAnswer`), the M3 handler only exposes it*
+- [x] It rejects option values that don't exist, and malformed JSON — *`400 invalid_option` / `400 invalid_request` (`api.DecodeAnswer` is strict: exactly `questionId` and `value`, both non-empty strings, at most 1 KiB)*
+- [x] It rejects answers to a finished session — *`409 quiz_finished`*
+- [x] Each rejection returns a clear `4xx` error with a short message; the session stays unchanged — *body `{"error":{"code","message"}}` with a fixed message that never echoes input; M3 must also check the stored session is unchanged*
+- [ ] The frontend shows a friendly message and lets the user retry — *server side done: stable error codes, and the right answer is accepted after any refusal; needs the frontend (M5)*
 
 *Ref: "preverjanje odgovorov", "neveljaven vnos"*
 

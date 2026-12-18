@@ -1,0 +1,113 @@
+// Package api is the transport layer between HTTP requests and the quiz
+// domain: it decodes request bodies, runs them through internal/quiz and turns
+// domain errors into HTTP errors (US-11).
+//
+// It depends only on the standard library and internal/quiz, so it can be
+// tested without AWS. The Lambda handlers (M3) call it and only add storage
+// and the HTTP envelope.
+package api
+
+import (
+	"errors"
+	"net/http"
+
+	"recoveryquiz/internal/quiz"
+)
+
+// Error codes the client can rely on. The frontend picks its friendly text
+// by Code, so a code must never change meaning once released.
+const (
+	CodeInvalidRequest     = "invalid_request"
+	CodeInvalidOption      = "invalid_option"
+	CodeNotCurrentQuestion = "not_current_question"
+	CodeQuizFinished       = "quiz_finished"
+	CodeInternal           = "internal_error"
+)
+
+// Error is an error the client is told about. Status is the HTTP status;
+// Code and Message are the JSON body. Message is a short, fixed sentence: it
+// never echoes the client's input or internal error text, so it is safe to
+// show and to log.
+type Error struct {
+	Status  int    `json:"-"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	// cause is the underlying error, for server logs only.
+	cause error
+}
+
+func (e *Error) Error() string {
+	if e.cause != nil {
+		return e.Code + ": " + e.cause.Error()
+	}
+	return e.Code + ": " + e.Message
+}
+
+// Unwrap returns the underlying error, so errors.Is still finds domain errors.
+func (e *Error) Unwrap() error { return e.cause }
+
+// ErrorBody is the JSON body of every error response:
+// {"error":{"code":"...","message":"..."}}.
+type ErrorBody struct {
+	Error *Error `json:"error"`
+}
+
+// rejection maps one domain error to what the client is told.
+type rejection struct {
+	err     error
+	status  int
+	code    string
+	message string
+}
+
+// rejections lists every domain error a client can cause. A rejected answer
+// leaves the session unchanged, so every one of them is a 4xx: the client can
+// fix its request (or reload the session state) and retry.
+//
+// An answer to a question other than the current one is a 409, not a 400:
+// the request is well formed, but the client's view of the session is out of
+// date (for example a second tab, or an answer sent twice). US-12 will turn an
+// identical repeat into a success; a different answer stays a 409.
+var rejections = []rejection{
+	{quiz.ErrInvalidOption, http.StatusBadRequest, CodeInvalidOption,
+		"That answer is not one of the options for this question."},
+	{quiz.ErrNotCurrentQuestion, http.StatusConflict, CodeNotCurrentQuestion,
+		"That question is not the current one. Reload to see where you are."},
+	{quiz.ErrFinished, http.StatusConflict, CodeQuizFinished,
+		"This quiz is already finished."},
+}
+
+// ErrorFor turns err into what the client is told. A known domain error (even
+// wrapped) becomes its 4xx; an *Error is returned as is; anything else is a
+// 500 with a generic message, so internal details never reach the client.
+// ErrorFor(nil) is nil.
+func ErrorFor(err error) *Error {
+	if err == nil {
+		return nil
+	}
+	var e *Error
+	if errors.As(err, &e) {
+		return e
+	}
+	for _, r := range rejections {
+		if errors.Is(err, r.err) {
+			return &Error{Status: r.status, Code: r.code, Message: r.message, cause: err}
+		}
+	}
+	return &Error{
+		Status:  http.StatusInternalServerError,
+		Code:    CodeInternal,
+		Message: "Something went wrong on our side. Please try again.",
+		cause:   err,
+	}
+}
+
+// invalidRequest is a 400 for a body that cannot be read as an answer.
+func invalidRequest(cause error) *Error {
+	return &Error{
+		Status:  http.StatusBadRequest,
+		Code:    CodeInvalidRequest,
+		Message: "The request is not a valid answer.",
+		cause:   cause,
+	}
+}
