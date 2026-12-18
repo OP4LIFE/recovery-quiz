@@ -2,32 +2,35 @@
 
 **Priority:** `MVP` = must have for submission · `Later` = after MVP
 **Ref** = the requirement in the PDF this story comes from.
+**Status:** `Done` = every acceptance criterion is ticked · `Partly done` = some are · `Not started` = none are, or the story has none yet
 
 ## Summary
 
-| ID | Epic | Story | Priority |
-|---|---|---|---|
-| US-01 | Quiz | Start the quiz without registering | MVP |
-| US-02 | Quiz | Answer 8–12 questions on sleep, training, wellbeing and stress | MVP |
-| US-03 | Quiz | Get a follow-up question that depends on my earlier answer | MVP |
-| US-04 | Quiz | Continue where I left off after refreshing the page | MVP |
-| US-05 | Quiz | Use the quiz comfortably on my phone | MVP |
-| US-06 | Results | See an overall score from 0 to 100 | MVP |
-| US-07 | Results | See a score for each area | MVP |
-| US-08 | Results | Get 2–3 suggestions and see which answers led to each | MVP |
-| US-09 | Safety | See that the quiz does not replace medical advice | MVP |
-| US-10 | System | The server chooses the next question | MVP |
-| US-11 | System | The server rejects invalid answers | MVP |
-| US-12 | System | A double-submitted answer is handled safely | MVP |
-| US-13 | System | The same answers always give the same result | MVP |
-| US-14 | Dev | Deploy everything with infrastructure as code | MVP |
-| US-15 | Dev | Automated tests for scoring and branching | MVP |
-| US-16 | Reviewer | A README that explains how to run it and why it was built this way | MVP |
-| US-17 | Reviewer | A working demo, with no secrets in the repo | MVP |
-| US-18 | Quiz | Go back and change an earlier answer | Later |
-| US-19 | Results | Share or save my result | Later |
-| US-20 | Quiz | Use the quiz in Slovenian or English | Later |
-| US-21 | System | Protect the API against abuse (rate limiting) | Later |
+| ID | Epic | Story | Status | Priority |
+|---|---|---|---|---|
+| US-01 | Quiz | Start the quiz without registering | Done | MVP |
+| US-02 | Quiz | Answer 8–12 questions on sleep, training, wellbeing and stress | Done | MVP |
+| US-03 | Quiz | Get a follow-up question that depends on my earlier answer | Done | MVP |
+| US-04 | Quiz | Continue where I left off after refreshing the page | Done | MVP |
+| US-05 | Quiz | Use the quiz comfortably on my phone | Done | MVP |
+| US-06 | Results | See an overall score from 0 to 100 | Done | MVP |
+| US-07 | Results | See a score for each area | Done | MVP |
+| US-08 | Results | Get 2–3 suggestions and see which answers led to each | Done | MVP |
+| US-09 | Safety | See that the quiz does not replace medical advice | Done | MVP |
+| US-10 | System | The server chooses the next question | Done | MVP |
+| US-11 | System | The server rejects invalid answers | Done | MVP |
+| US-12 | System | A double-submitted answer is handled safely | Done | MVP |
+| US-13 | System | The same answers always give the same result | Done | MVP |
+| US-14 | Dev | Deploy everything with infrastructure as code | Done | MVP |
+| US-15 | Dev | Automated tests for scoring and branching | Done | MVP |
+| US-16 | Reviewer | A README that explains how to run it and why it was built this way | Done | MVP |
+| US-17 | Reviewer | A working demo, with no secrets in the repo | Done | MVP |
+| US-18 | Quiz | Go back and change an earlier answer | Not started | Later |
+| US-19 | Results | Share or save my result | Not started | Later |
+| US-20 | Quiz | Use the quiz in Slovenian or English | Not started | Later |
+| US-21 | System | Protect the API against abuse (rate limiting) | Not started | Later |
+
+**Progress:** MVP 17 of 17 done · Later 0 of 4 started
 
 ---
 
