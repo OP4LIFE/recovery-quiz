@@ -36,9 +36,9 @@
 ### US-01 — Start without registration
 > As a **quiz taker**, I want to start the quiz right away, without an account, so that I can get feedback in a few minutes.
 
-- [ ] The landing page shows a short intro, the time estimate (2–3 min) and a **Start** button
-- [ ] No login, email, name, age or any other personal data is asked for
-- [ ] Clicking Start creates an anonymous session on the server — *server side done (US-04): `POST /sessions` takes no body and stores only answers, `scoringVersion`, a version and an expiry; needs the frontend (M5)*
+- [x] The landing page shows a short intro, the time estimate (2–3 min) and a **Start** button
+- [x] No login, email, name, age or any other personal data is asked for
+- [x] Clicking Start creates an anonymous session on the server: `POST /sessions` with no body, cookies or identifying headers; the session stores only answers, `scoringVersion`, a version and an expiry
 
 *Ref: "Uporabnik brez registracije…", "naj ne zbira osebnih podatkov"*
 

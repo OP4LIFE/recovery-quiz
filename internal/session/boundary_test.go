@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-// The domain, the session logic and the HTTP layer stay standard library
+// The domain, the session logic, the HTTP layer and the frontend server stay standard library
 // only, so they test without AWS and AWS stays replaceable. Only
 // internal/session/dynamo and cmd/ may import the AWS SDK.
 func TestCoreHasNoThirdPartyImports(t *testing.T) {
-	dirs := []string{"../quiz", "../api", ".", "storetest"}
+	dirs := []string{"../quiz", "../api", ".", "storetest", "../frontend"}
 	for _, dir := range dirs {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil {

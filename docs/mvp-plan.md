@@ -138,6 +138,7 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 - Start screen and session creation, then the question loop: progress, errors with retry, button disabled while a request is in flight.
 - Results screen (total, area bars, suggestions), then resume from `localStorage` once there is a state to resume to.
 - The disclaimer goes on the start and results screens. Write the CSS mobile-first from the start; the final check at 360 px is US-05.
+- Built (US-01): plain ES modules in `web/`, no build step or npm. `app.js` holds the state without the DOM, so Node's built-in test runner tests it (`internal/frontend/js`, run from `go test`); `go run ./cmd/dev` serves frontend and API on one origin, as CloudFront does.
 
 **M6:** US-17 (clean repo) → US-16 → US-17 (demo)
 - Secret scan and `.gitignore` before the first public push.

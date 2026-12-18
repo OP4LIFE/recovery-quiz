@@ -26,9 +26,15 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
 - `cmd/api/`: Lambda entry point (`TABLE_NAME`, optional `DYNAMODB_ENDPOINT`) and the API Gateway HTTP API v2 ↔ `http.Handler` adapter. Build with `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc ./cmd/api`. `template_test.go` parses `template.yaml` and keeps it in step with the code (table key/TTL = `dynamo.KeyAttribute`/`TTLAttribute`, IAM actions = exactly the methods of `dynamo.API`, CloudFront sends every `/sessions*` route to the API, no access logs, private bucket)
 - `template.yaml` (US-14): SAM stack. Lambda (`provided.al2023`, arm64, `BuildMethod: go1.x`) on the HTTP API `$default` route; DynamoDB table (on-demand, TTL on `expiresAt`); private S3 bucket + CloudFront with OAC. CloudFront serves `web/` and routes `/sessions*` to the API, so frontend and API share one origin: no CORS, relative API URLs. Parameters only, all with defaults
 - `scripts/deploy.sh`: `sam build` + `sam deploy --resolve-s3` + `aws s3 sync web/` + invalidation (region/credentials from the AWS CLI profile). `scripts/smoke.sh <SiteUrl>`: end-to-end check of a deployed stack
-- `web/`: the static frontend (a placeholder until M5)
+- `web/`: the static frontend, plain ES modules with no build step or npm packages, all files flat in `web/` (`aws s3 sync` uploads the folder as is):
+  - `index.html` (screens as `<section>`s, only the start screen visible on load; CSP `default-src 'self'`), `styles.css` (mobile first)
+  - `api.js`: `createApi(fetch, base)`, relative `/sessions` paths, every failure an `ApiError` with the API's `code` or `network_error`
+  - `app.js`: `createApp({api, render})`, the state (`screen`, `busy`, `error`, `session`) and actions, no DOM, so Node can test it; a second click while `busy` does nothing
+  - `main.js`: renders the state with `textContent` only and wires the buttons
+- `internal/frontend/`: `Handler(webDir, api)` serves `web/` and routes `/sessions*` to the API on one origin, as CloudFront does. Tests over `web/` (page structure, IDs used by `main.js` exist, no HTML sinks, US-01 acceptance) and `js/*.test.js` (Node's built-in runner, no npm), run by `TestJavaScript` in `node_test.go` with `API_BASE` pointing at the real Go API for the contract tests
+- `cmd/dev/`: local dev server, `go run ./cmd/dev` → http://127.0.0.1:8080 (frontend + API over a memory store)
 
-Not built yet: frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
+Not built yet: the rest of the frontend (M5: question loop, results, resume, disclaimer), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
 ## Commands
 
@@ -39,6 +45,10 @@ gofmt -l .        # must print nothing
 ```
 
 Module name is `recoveryquiz` (`go 1.26` in `go.mod`, required by the AWS SDK). Third-party code (AWS SDK v2, aws-lambda-go) is allowed only in `internal/session/dynamo` and `cmd/`; `TestCoreHasNoThirdPartyImports` keeps `quiz`, `session`, `storetest` and `api` on the standard library.
+
+### Frontend
+
+`TestJavaScript` runs `node --test` on `internal/frontend/js/*.test.js` and skips when Node.js 20.10+ is missing (`REQUIRE_NODE=1` makes that a failure). Name Go test files so they don't end in a GOOS suffix: `*_js_test.go` only builds for GOOS=js and silently never runs. JavaScript tests must not copy question texts (TestUS10 checks every `.js` file); use made-up questions. Keep `web/` flat: the deploy syncs it and tests glob `web/*`.
 
 ### Deploy (US-14)
 
