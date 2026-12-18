@@ -167,6 +167,6 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 
 - [x] Every MVP story's acceptance criteria are met — *every box of US-01..US-17 is ticked; only the Later stories (US-18..US-21) are open*
 - [x] `go test ./...` passes
-- [ ] Deployed with SAM from a clean checkout — *the M4 stack deploys with `scripts/deploy.sh` (US-14); re-check once the frontend is in*
+- [x] Deployed with SAM from a clean checkout — *the `recovery-quiz` stack, redeployed with `scripts/deploy.sh` (US-14) from a clean working tree of `main` once the frontend was complete (result screen included); `scripts/smoke.sh` passed*
 - [x] No secrets in the repo — *`internal/repocheck` (US-17) checks the files to commit and the whole history*
-- [ ] README complete; live link or video recorded
+- [x] README complete; live link or video recorded — *`README.md` (US-16, kept true by `internal/readmecheck`) links the live site; `LIVE_DEMO=1` `TestUS17` passed against it: every `web/` file served byte for byte, three full runs at 360 px*
