@@ -36,7 +36,17 @@ gofmt -l .        # must print nothing
 
 Module name is `recoveryquiz` (`go 1.26` in `go.mod`, required by the AWS SDK). Third-party code (AWS SDK v2, aws-lambda-go) is allowed only in `internal/session/dynamo` and `cmd/`; `TestCoreHasNoThirdPartyImports` keeps `quiz`, `session`, `storetest` and `api` on the standard library.
 
-DynamoDB Local test: `docker run --rm -p 8000:8000 amazon/dynamodb-local`, then `DYNAMODB_ENDPOINT=http://localhost:8000 go test ./internal/session/dynamo`.
+### DynamoDB Local
+
+`go test ./...` skips `TestStoreContractDynamoDBLocal` unless `DYNAMODB_ENDPOINT` is set. Run it after any change to `internal/session/dynamo` or `storetest`, and for US-12's conditional writes. It needs Docker running; each subtest creates and deletes its own table, so no setup is needed.
+
+```
+docker run --rm -d --name rq-dynamodb-local -p 8000:8000 amazon/dynamodb-local
+DYNAMODB_ENDPOINT=http://localhost:8000 go test ./internal/session/dynamo -count=1   # Bash
+docker stop rq-dynamodb-local                                                         # --rm removes the container
+```
+
+In PowerShell, set the variable first: `$env:DYNAMODB_ENDPOINT = 'http://localhost:8000'`. Stop only the `rq-dynamodb-local` container, never other containers. If port 8000 is taken, map another (`-p 8001:8000`) and change the endpoint to match.
 
 ## Rules for the domain code
 
