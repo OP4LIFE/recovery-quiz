@@ -28,13 +28,14 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
 - `scripts/deploy.sh`: `sam build` + `sam deploy --resolve-s3` + `aws s3 sync web/` + invalidation (region/credentials from the AWS CLI profile). `scripts/smoke.sh <SiteUrl>`: end-to-end check of a deployed stack
 - `web/`: the static frontend, plain ES modules with no build step or npm packages, all files flat in `web/` (`aws s3 sync` uploads the folder as is):
   - `index.html` (screens as `<section>`s, only the start screen visible on load; CSP `default-src 'self'`), `styles.css` (mobile first)
-  - `api.js`: `createApi(fetch, base)`, relative `/sessions` paths, every failure an `ApiError` with the API's `code` or `network_error`
-  - `app.js`: `createApp({api, render})`, the state (`screen`, `busy`, `error`, `session`) and actions, no DOM, so Node can test it; a second click while `busy` does nothing
-  - `main.js`: renders the state with `textContent` only and wires the buttons
-- `internal/frontend/`: `Handler(webDir, api)` serves `web/` and routes `/sessions*` to the API on one origin, as CloudFront does. Tests over `web/` (page structure, IDs used by `main.js` exist, no HTML sinks, US-01 acceptance) and `js/*.test.js` (Node's built-in runner, no npm), run by `TestJavaScript` in `node_test.go` with `API_BASE` pointing at the real Go API for the contract tests
+  - `api.js`: `createApi(fetch, base)`, relative `/sessions` paths, every failure an `ApiError` with the API's `code` or `network_error`; `startSession`, `getSession(id)`, `getResult(id)` (ID URL-encoded); `SESSION_NOT_FOUND` is the only error that drops a kept session
+  - `storage.js` (US-04): `createSessionStore(() => localStorage)` keeps only the session ID (`SESSION_KEY`, a UUID v4 or nothing); missing or refused storage never throws
+  - `app.js`: `createApp({api, render, sessions})`, the state (`screen` = start/resume/question/result, `busy`, `error`, `notice`, `session`, `result`) and actions (`start`, `resume`), no DOM, so Node can test it; a second click while `busy` does nothing. `resume()` runs on load: kept ID → `GET` state → question or result; 404 → start screen with `NOTICE_SESSION_EXPIRED`; any other failure keeps the ID and offers Try again
+  - `main.js`: renders the state with `textContent` only, wires the buttons and calls `app.resume()` on load. The result screen shows only total and label until US-06–08
+- `internal/frontend/`: `Handler(webDir, api)` serves `web/` and routes `/sessions*` to the API on one origin, as CloudFront does. Tests over `web/` (page structure, IDs used by `main.js` exist, no HTML sinks, US-01 acceptance) and `js/*.test.js` (Node's built-in runner, no npm), run by `TestJavaScript` in `node_test.go` with `API_BASE` pointing at the real Go API for the contract tests. Frontend acceptance criteria are JS tests named `US-NN ACn: …` (e.g. `js/us04.test.js`, page loads over one fake `localStorage`), each run from its Go `usNN_acceptance_test.go` test by `runNode(t, site, env, pattern)`, which fails if nothing matched
 - `cmd/dev/`: local dev server, `go run ./cmd/dev` → http://127.0.0.1:8080 (frontend + API over a memory store)
 
-Not built yet: the rest of the frontend (M5: question loop, results, resume, disclaimer), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
+Not built yet: the rest of the frontend (M5: question loop, full results screen, disclaimer), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
 ## Commands
 

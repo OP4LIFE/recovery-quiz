@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ApiError, NETWORK_ERROR, createApi } from "../../../web/api.js";
+import { ApiError, NETWORK_ERROR, SESSION_NOT_FOUND, createApi } from "../../../web/api.js";
 
 // fakeFetch records every request and answers with the given responses.
 function fakeFetch(...responses) {
@@ -82,6 +82,44 @@ test("no connection, or a reply that is not JSON, is a network_error", async () 
   }
 });
 
+// US-04: a kept session is read back with plain GETs that carry only its ID.
+test("getSession and getResult GET the session's paths with nothing but the ID", async () => {
+  const id = started.sessionId;
+  const result = { total: 72, label: "fair", areas: [], suggestions: [], scoringVersion: "v1" };
+  const fetch = fakeFetch({ status: 200, body: started }, { status: 200, body: result });
+  const api = createApi(fetch, "http://127.0.0.1:1");
+
+  assert.deepEqual(await api.getSession(id), started);
+  assert.deepEqual(await api.getResult(id), result);
+  assert.deepEqual(
+    fetch.calls.map((c) => c.url),
+    [`http://127.0.0.1:1/sessions/${id}`, `http://127.0.0.1:1/sessions/${id}/result`],
+  );
+  for (const { init } of fetch.calls) {
+    assert.equal(init.method, "GET");
+    assert.equal(init.body, undefined);
+    assert.equal(init.credentials, "omit");
+    assert.equal(init.cache, "no-store", "a refresh never gets a cached state");
+    assert.deepEqual(Object.keys(init.headers), ["Accept"]);
+  }
+});
+
+test("the session ID is encoded, so it cannot reach another route", async () => {
+  const fetch = fakeFetch({ status: 404, body: { error: { code: SESSION_NOT_FOUND } } });
+  await assert.rejects(createApi(fetch).getSession("../x?y#z"), { code: SESSION_NOT_FOUND });
+  assert.equal(fetch.calls[0].url, "/sessions/..%2Fx%3Fy%23z");
+});
+
+test("an unknown or expired session is an ApiError session_not_found", async () => {
+  const fetch = fakeFetch({ status: 404, body: { error: { code: "session_not_found", message: "x" } } });
+  await assert.rejects(createApi(fetch).getSession(started.sessionId), (err) => {
+    assert.ok(err instanceof ApiError);
+    assert.equal(err.status, 404);
+    assert.equal(err.code, SESSION_NOT_FOUND);
+    return true;
+  });
+});
+
 // The same calls against the real Go API, served as CloudFront serves it.
 const base = process.env.API_BASE;
 
@@ -100,4 +138,24 @@ test("contract: startSession against the Go API returns a new session at its fir
   for (const o of a.question.options) {
     assert.deepEqual(Object.keys(o).sort(), ["label", "value"]);
   }
+});
+
+test("contract: getSession reads back the state startSession returned", { skip: !base && "API_BASE not set" }, async () => {
+  const api = createApi(globalThis.fetch, base);
+  const a = await api.startSession();
+  assert.deepEqual(await api.getSession(a.sessionId), a);
+});
+
+test("contract: an unknown session is session_not_found on both reads", { skip: !base && "API_BASE not set" }, async () => {
+  const api = createApi(globalThis.fetch, base);
+  const unknown = "0d6a4f43-3c1b-4a8e-9d2f-7b5e6c4a3f21";
+  for (const call of [api.getSession, api.getResult]) {
+    await assert.rejects(call(unknown), { status: 404, code: SESSION_NOT_FOUND });
+  }
+});
+
+test("contract: getResult before the quiz is finished is quiz_not_finished", { skip: !base && "API_BASE not set" }, async () => {
+  const api = createApi(globalThis.fetch, base);
+  const a = await api.startSession();
+  await assert.rejects(api.getResult(a.sessionId), { status: 409, code: "quiz_not_finished" });
 });

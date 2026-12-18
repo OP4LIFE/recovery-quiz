@@ -16,6 +16,16 @@ export class ApiError extends Error {
 
 export const NETWORK_ERROR = "network_error";
 
+// SESSION_NOT_FOUND is the API's code for an unknown, malformed or expired
+// session: the only error after which a stored session ID is dropped (US-04).
+export const SESSION_NOT_FOUND = "session_not_found";
+
+// sessionPath is a session's URL path. The ID is encoded, so whatever was
+// stored can never reach another route.
+function sessionPath(id) {
+  return "/sessions/" + encodeURIComponent(id);
+}
+
 // createApi returns the API calls over fetchFn (window.fetch in the browser,
 // a fake in tests). base is prepended to every path: "" in the browser.
 export function createApi(fetchFn = globalThis.fetch.bind(globalThis), base = "") {
@@ -51,5 +61,11 @@ export function createApi(fetchFn = globalThis.fetch.bind(globalThis), base = ""
     // the server needs nothing about the user to start. Resolves to the
     // session state: { sessionId, done, question, progress }.
     startSession: () => request("POST", "/sessions"),
+    // getSession reads a session's current state (US-04): the same shape as
+    // startSession, recomputed by the server from the stored answers.
+    getSession: (id) => request("GET", sessionPath(id)),
+    // getResult reads a finished session's result: { total, label, areas,
+    // suggestions, scoringVersion }.
+    getResult: (id) => request("GET", sessionPath(id) + "/result"),
   };
 }

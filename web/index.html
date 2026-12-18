@@ -17,6 +17,8 @@
          about the user is asked for, only quiz answers later. -->
     <section id="start-screen" aria-labelledby="start-title">
       <h1 id="start-title">Recovery Quiz</h1>
+      <!-- US-04: shown when a kept session is unknown or has expired. -->
+      <p id="start-notice" class="notice" role="status" hidden></p>
       <p class="intro">How well do you recover from training? Answer a few quick
         questions about your sleep, training, wellbeing and stress, and get an
         overall score, a score for each area and 2–3 tips to recover better.</p>
@@ -29,12 +31,28 @@
       <p id="start-error" class="error" role="alert" hidden></p>
     </section>
 
+    <!-- US-04: on load, a kept session is loaded from the server; if that
+         fails for any reason but an expired session, the user can retry. -->
+    <section id="resume-screen" aria-labelledby="resume-text" hidden>
+      <p id="resume-text" class="status" role="status">Loading your quiz…</p>
+      <p id="resume-error" class="error" role="alert" hidden></p>
+      <button id="resume-retry" class="primary" type="button" hidden>Try again</button>
+    </section>
+
     <!-- The first question, shown once the session exists. Answering is wired
          up with the question loop (US-02). -->
     <section id="question-screen" aria-labelledby="question-text" hidden>
       <p id="progress" class="progress"></p>
       <h2 id="question-text"></h2>
       <div id="options" class="options" role="group" aria-labelledby="question-text"></div>
+    </section>
+
+    <!-- The finished quiz. US-04 brings a finished session back here; the
+         area scores and suggestions are added with US-06–US-08. -->
+    <section id="result-screen" aria-labelledby="result-title" hidden>
+      <h2 id="result-title">Your recovery score</h2>
+      <p class="score"><span id="result-total"></span><span class="out-of"> / 100</span></p>
+      <p id="result-label" class="label"></p>
     </section>
   </main>
   <noscript><p class="error">The quiz needs JavaScript to run.</p></noscript>

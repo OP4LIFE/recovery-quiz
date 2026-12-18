@@ -44,7 +44,7 @@ Every error body is `{"error":{"code","message"}}`; the frontend picks its text 
 |---|---|---|
 | `400` | `invalid_request` | The body is not exactly `{questionId, value}` with two non-empty strings, or is over 1 KiB |
 | `400` | `invalid_option` | `value` is not an option of the current question |
-| `404` | `session_not_found` | The session ID is unknown, malformed or expired (US-04); the frontend starts a new quiz with a short notice |
+| `404` | `session_not_found` | The session ID is unknown, malformed or expired (US-04); the frontend drops the kept ID and shows the start screen with a short notice |
 | `404` | `not_found` | No such route or method |
 | `409` | `not_current_question` | `questionId` is not the current question and was not answered (skipping ahead, unknown, or not on this path) |
 | `409` | `answer_conflict` | `questionId` was already answered with a different value; the first answer stands (US-12). The same value again is a `200` with the original response |
@@ -139,6 +139,7 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 - Results screen (total, area bars, suggestions), then resume from `localStorage` once there is a state to resume to.
 - The disclaimer goes on the start and results screens. Write the CSS mobile-first from the start; the final check at 360 px is US-05.
 - Built (US-01): plain ES modules in `web/`, no build step or npm. `app.js` holds the state without the DOM, so Node's built-in test runner tests it (`internal/frontend/js`, run from `go test`); `go run ./cmd/dev` serves frontend and API on one origin, as CloudFront does.
+- Built (US-04, ahead of the question loop and results screen): `web/storage.js` keeps only the session ID in `localStorage`; on load `app.resume()` shows the server's current question or the result (total and label only, until US-06–08), and an unknown or expired session returns to the start screen with a notice. Its acceptance tests run page loads in Node against the Go API (`js/us04.test.js`).
 
 **M6:** US-17 (clean repo) → US-16 → US-17 (demo)
 - Secret scan and `.gitignore` before the first public push.

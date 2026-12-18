@@ -66,9 +66,9 @@
 ### US-04 — Survive a page refresh
 > As a **quiz taker**, I want to continue where I left off after refreshing or briefly closing the page, so that I don't lose my progress.
 
-- [ ] The session ID is kept in `localStorage` — *server side done: `POST /sessions` returns a random UUID `sessionId`, and that ID alone gets the session back from any instance (no cookie or client-side copy of the quiz); needs the frontend (M5)*
-- [ ] On load, the frontend asks the server for the session state and shows the current question (or the result if the quiz is finished) — *server side done: `GET /sessions/{id}` returns the current question and progress, or `done: true`, at every point of every path, recomputed from the stored answers with `Cache-Control: no-store`; needs the frontend (M5)*
-- [ ] An expired or unknown session starts a new quiz cleanly, with a short notice — *server side done: an unknown, malformed or expired ID (checked on every read, before DynamoDB's TTL deletes it) is `404 session_not_found` with a short message, and `POST /sessions` then starts at the first question; needs the frontend (M5) to show the notice*
+- [x] The session ID is kept in `localStorage` — *`POST /sessions` returns a random UUID `sessionId`, and that ID alone gets the session back from any instance; the frontend keeps only that ID (`web/storage.js`, key `recoveryQuiz.sessionId`), never a copy of the quiz*
+- [x] On load, the frontend asks the server for the session state and shows the current question (or the result if the quiz is finished) — *`GET /sessions/{id}` (`Cache-Control: no-store`) recomputes the step from the stored answers; a finished session loads `GET /sessions/{id}/result`. A failed load that is not a 404 keeps the ID and offers Try again. The result screen shows the total and label for now; US-06–US-08 complete it*
+- [x] An expired or unknown session starts a new quiz cleanly, with a short notice — *a 404 `session_not_found` (unknown, malformed or expired, checked on every read before DynamoDB's TTL deletes it) drops the kept ID and shows the start screen with the notice; Start then begins a new quiz at its first question*
 
 *Ref: "kviz prenese osvežitev strani"*
 
