@@ -38,6 +38,14 @@ const (
 	attrExpiresAt      = "expiresAt"
 )
 
+// KeyAttribute is the table's partition key (a string) and TTLAttribute its
+// time-to-live attribute (Unix seconds). template.yaml must declare the table
+// with the same names; cmd/api's template test checks it.
+const (
+	KeyAttribute = attrID
+	TTLAttribute = attrExpiresAt
+)
+
 // API is the part of *dynamodb.Client the store uses.
 type API interface {
 	PutItem(ctx context.Context, in *dynamodb.PutItemInput, optFns ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error)

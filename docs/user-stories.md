@@ -187,9 +187,9 @@
 ### US-14 — Infrastructure as code
 > As the **developer**, I want the whole stack defined as code, so that anyone can deploy it with one command.
 
-- [ ] An AWS SAM template defines the Lambda, the HTTP API, the DynamoDB table (with TTL) and the frontend hosting
-- [ ] `sam build && sam deploy` deploys a working environment
-- [ ] No hard-coded account IDs or keys
+- [x] An AWS SAM template defines the Lambda, the HTTP API, the DynamoDB table (with TTL) and the frontend hosting — *`template.yaml`: Go Lambda (arm64) on the HTTP API, on-demand table with TTL on `expiresAt`, private S3 bucket behind CloudFront (OAC). CloudFront also routes `/sessions*` to the API, so the frontend and API share one origin and need no CORS. `TestUS14_TemplateDefinesTheStack`; `template_test.go` keeps the template in step with the code (key/TTL names, exact IAM actions, routes, no access logs)*
+- [x] `sam build && sam deploy` deploys a working environment — *`scripts/deploy.sh` = `sam build` + `sam deploy --resolve-s3` + frontend upload; deployed to eu-north-1 from this branch and `scripts/smoke.sh` passed (page served, session created and read back from DynamoDB, 404/409 errors). `TestUS14_DeploysWithSam` pins the build settings and the script and cross-compiles the function*
+- [x] No hard-coded account IDs or keys — *only pseudo parameters (`AWS::AccountId`, `AWS::Region`, `AWS::Partition`) and parameters with defaults; `TestUS14_NoHardCodedAccountIDsOrKeys` scans the template, scripts and `web/` for account IDs, ARNs, access keys and Regions*
 
 *Ref: "infrastruktura kot koda"*
 

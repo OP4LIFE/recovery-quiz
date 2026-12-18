@@ -19,11 +19,11 @@
 ## Architecture
 
 ```
-Browser (mobile) ──HTTPS──> CloudFront ──> S3 (static frontend)
-       │
-       └──HTTPS──> API Gateway (HTTP API) ──> Lambda (Go) ──> DynamoDB
-                                                │  Sessions table, TTL = 24 h
-                                                └─ question bank + scoring rules compiled into the binary
+Browser (mobile) ──HTTPS──> CloudFront ──/*──────────> S3 (static frontend, private, OAC)
+                                │
+                                └──/sessions*──> API Gateway (HTTP API) ──> Lambda (Go) ──> DynamoDB
+                                                                           │  Sessions table, TTL = 24 h
+                                                                           └─ question bank + scoring rules compiled into the binary
 ```
 
 ## API (draft)
@@ -132,6 +132,7 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 - Lambda + HTTP API + DynamoDB (TTL) first, so the M3 code runs in AWS as early as possible.
 - Then S3 + CloudFront, CORS, and the API URL passed to the frontend at deploy time.
 - Finish with parameters only (no account IDs or keys) and a `sam deploy` from a clean checkout.
+- Built (`template.yaml`): instead of CORS and injecting the API URL, CloudFront routes `/sessions*` to the HTTP API and everything else to the bucket. One origin means no CORS configuration, no build-time API URL, and no circular reference between the API's allowed origin and the distribution. The HTTP API has a default throttle (20 req/s, burst 40) as a cost guard until US-21, and no access logs (paths carry session IDs).
 
 **M5:** US-01 → question screen → results → US-04 → US-09 → US-05
 - Start screen and session creation, then the question loop: progress, errors with retry, button disabled while a request is in flight.
@@ -159,6 +160,6 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 
 - [ ] Every MVP story's acceptance criteria are met
 - [ ] `go test ./...` passes
-- [ ] Deployed with SAM from a clean checkout
+- [ ] Deployed with SAM from a clean checkout — *the M4 stack deploys with `scripts/deploy.sh` (US-14); re-check once the frontend is in*
 - [ ] No secrets in the repo
 - [ ] README complete; live link or video recorded

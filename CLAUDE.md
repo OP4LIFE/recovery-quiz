@@ -23,9 +23,12 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
   - `storetest/`: the `Store` contract; every store runs `storetest.Run`
   - `dynamo/`: the DynamoDB `Store` (conditional create, conditional `UpdateItem` on `version` with `attribute_exists`, consistent reads, strict item decoding). Its DynamoDB Local test runs only with `DYNAMODB_ENDPOINT` set
 - `internal/api/`: transport layer, standard library only (no AWS): `DecodeAnswer` (strict body parsing), `ErrorFor` (domain/session error → status, stable `Code*`, fixed message), `SubmitAnswer` (decode + `Run.Submit` + next `Step`), `Handler` (`net/http`: `POST /sessions`, `GET /sessions/{id}`, `POST /sessions/{id}/answers`, `GET /sessions/{id}/result`; JSON, `Cache-Control: no-store`, 5xx causes logged, never sent)
-- `cmd/api/`: Lambda entry point (`TABLE_NAME`, optional `DYNAMODB_ENDPOINT`) and the API Gateway HTTP API v2 ↔ `http.Handler` adapter. Build with `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc ./cmd/api`
+- `cmd/api/`: Lambda entry point (`TABLE_NAME`, optional `DYNAMODB_ENDPOINT`) and the API Gateway HTTP API v2 ↔ `http.Handler` adapter. Build with `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc ./cmd/api`. `template_test.go` parses `template.yaml` and keeps it in step with the code (table key/TTL = `dynamo.KeyAttribute`/`TTLAttribute`, IAM actions = exactly the methods of `dynamo.API`, CloudFront sends every `/sessions*` route to the API, no access logs, private bucket)
+- `template.yaml` (US-14): SAM stack. Lambda (`provided.al2023`, arm64, `BuildMethod: go1.x`) on the HTTP API `$default` route; DynamoDB table (on-demand, TTL on `expiresAt`); private S3 bucket + CloudFront with OAC. CloudFront serves `web/` and routes `/sessions*` to the API, so frontend and API share one origin: no CORS, relative API URLs. Parameters only, all with defaults
+- `scripts/deploy.sh`: `sam build` + `sam deploy --resolve-s3` + `aws s3 sync web/` + invalidation (region/credentials from the AWS CLI profile). `scripts/smoke.sh <SiteUrl>`: end-to-end check of a deployed stack
+- `web/`: the static frontend (a placeholder until M5)
 
-Not built yet: SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
+Not built yet: frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
 ## Commands
 
@@ -36,6 +39,15 @@ gofmt -l .        # must print nothing
 ```
 
 Module name is `recoveryquiz` (`go 1.26` in `go.mod`, required by the AWS SDK). Third-party code (AWS SDK v2, aws-lambda-go) is allowed only in `internal/session/dynamo` and `cmd/`; `TestCoreHasNoThirdPartyImports` keeps `quiz`, `session`, `storetest` and `api` on the standard library.
+
+### Deploy (US-14)
+
+```
+scripts/deploy.sh [stack-name]          # default recovery-quiz; prints the SiteUrl
+scripts/smoke.sh https://<id>.cloudfront.net
+```
+
+Run them in Bash (Git Bash on Windows). A new DynamoDB call in `internal/session/dynamo` must be added to `dynamo.API` and to the function's policy in `template.yaml` (`TestTemplateFunctionPermissions`). A new API route must start with `/sessions` or get its own CloudFront behavior (`TestTemplateRoutesReachHandler`).
 
 ### DynamoDB Local
 
