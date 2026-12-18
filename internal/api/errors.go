@@ -21,6 +21,7 @@ const (
 	CodeInvalidOption      = "invalid_option"
 	CodeNotCurrentQuestion = "not_current_question"
 	CodeQuizFinished       = "quiz_finished"
+	CodeQuizNotFinished    = "quiz_not_finished"
 	CodeInternal           = "internal_error"
 )
 
@@ -75,6 +76,8 @@ var rejections = []rejection{
 		"That question is not the current one. Reload to see where you are."},
 	{quiz.ErrFinished, http.StatusConflict, CodeQuizFinished,
 		"This quiz is already finished."},
+	{quiz.ErrNotFinished, http.StatusConflict, CodeQuizNotFinished,
+		"This quiz is not finished yet. Answer the remaining questions first."},
 }
 
 // ErrorFor turns err into what the client is told. A known domain error (even

@@ -33,7 +33,7 @@ Browser (mobile) ──HTTPS──> CloudFront ──> S3 (static frontend)
 | `POST` | `/sessions` | Create an anonymous session → `{ sessionId, question, progress }` |
 | `GET` | `/sessions/{id}` | Current state, used on refresh → the current question **or** `done: true` |
 | `POST` | `/sessions/{id}/answers` | `{ questionId, value }` → the next question or `done: true` · idempotent per `questionId` |
-| `GET` | `/sessions/{id}/result` | `{ total, areas{}, suggestions[{ text, because[] }], scoringVersion }` |
+| `GET` | `/sessions/{id}/result` | `{ total, areas[{ area, score }], suggestions[{ text, because[] }], scoringVersion }` · `409 quiz_not_finished` until every question is answered |
 
 **Error rules:** `400` invalid input · `404` unknown or expired session · `409` conflicting answer, or the session is already finished.
 Every error body is `{"error":{"code","message"}}`; the frontend picks its text by `code` (US-11, `internal/api`):
@@ -44,6 +44,7 @@ Every error body is `{"error":{"code","message"}}`; the frontend picks its text 
 | `400` | `invalid_option` | `value` is not an option of the current question |
 | `409` | `not_current_question` | `questionId` is not the current question (skipping ahead, unknown, or already answered; US-12 makes an identical repeat a success) |
 | `409` | `quiz_finished` | The session has no more questions |
+| `409` | `quiz_not_finished` | A result is asked for while questions remain (US-07) |
 | `500` | `internal_error` | Anything else; details go to the logs only |
 
 ## Data model (one DynamoDB item per session)
@@ -71,7 +72,10 @@ No personal data and no IP addresses are stored.
 
 Each answer option has **points (0–N)** and optional **tags** that trigger suggestions.
 A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no training) to 11 questions.
-Area score = sum of points ÷ maximum possible × 100. Total = weighted average of the area scores.
+**Scoring formula (US-07, `internal/quiz/score.go`):**
+- Area score = round(100 × points earned ÷ points possible), over the questions on the user's path only; points possible is the sum of each asked question's best answer, so a skipped follow-up neither helps nor hurts.
+- Total = round(Σ weight × area score ÷ Σ weight), from the rounded area scores, so anyone can recompute it from the bars. All four areas weigh 1 (equal weights: there is no basis for ranking one area above another, and it is easy to explain).
+- Rounding is half up, in integer arithmetic (deterministic, US-13). Areas are always listed in the order sleep, training, wellbeing, stress.
 Suggestion rules: `if tag(s) present → suggestion`, ranked by how weak the area is; 2–3 are picked and the answers that triggered each one are kept.
 
 ## Build order (milestones)

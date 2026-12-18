@@ -102,9 +102,9 @@
 ### US-07 — Scores per area
 > As a **quiz taker**, I want a score for each area, so that I know what to work on.
 
-- [ ] A separate 0–100 score for **sleep, training, wellbeing and stress**
-- [ ] Shown visually (bars or similar)
-- [ ] The overall score follows from the area scores by a documented formula (e.g. a weighted average)
+- [x] A separate 0–100 score for **sleep, training, wellbeing and stress** — *`Run.Score`: one integer per area, in a fixed order, against the maximum of the path the user took; domain contract, M3's `GET /result` only exposes it*
+- [ ] Shown visually (bars or similar) — *server side done: `areas[{area, score}]` with 0–100 integers usable as bar lengths; needs the frontend (M5)*
+- [x] The overall score follows from the area scores by a documented formula (e.g. a weighted average) — *equal-weight average of the rounded area scores, rounded half up; documented on `quiz.Score` and in [mvp-plan.md](mvp-plan.md#quiz-content-to-design-first)*
 
 *Ref: "ocene po področjih"*
 
