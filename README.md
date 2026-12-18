@@ -224,3 +224,7 @@ None. The brief asks for a Go backend on AWS Lambda with API Gateway or a Lambda
 | Frontend, simple, works on a phone | Static HTML/CSS/JS on S3 + CloudFront, mobile first |
 
 One change from the original plan, not from the brief: the plan had the frontend call the API on its own domain with CORS. CloudFront now routes `/sessions*` to the API instead, so the page and the API share one origin: no CORS, no API URL baked into the frontend, and no circular reference between the API's allowed origin and the CloudFront domain.
+
+## Time spent
+
+About 4 hours, on 18 December 2026. This is measured from the commit history: the first commit was at 15:45 and the last at 19:51 (27 commits, no gap longer than 45 minutes). It leaves out the time before the first commit, spent reading the brief and drafting the plan.
