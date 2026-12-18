@@ -113,9 +113,9 @@ func TestUS10_ClientCannotPickOrSkipQuestions(t *testing.T) {
 	// ID or jump to a position. Adding an exported method to Run must be a
 	// conscious choice that keeps this criterion, so update this list only
 	// after checking that.
-	// Score (US-07) and Suggestions (US-08) only read a finished run, so
-	// they cannot move a run.
-	wantMethods := []string{"Answers", "Current", "Done", "Progress", "Score", "Step", "Submit", "Suggestions"}
+	// Score (US-07), Suggestions (US-08) and Result (US-13) only read a
+	// finished run, so they cannot move a run.
+	wantMethods := []string{"Answers", "Current", "Done", "Progress", "Result", "Score", "Step", "Submit", "Suggestions"}
 	if got := exportedMethods(reflect.TypeOf(&Run{})); !reflect.DeepEqual(got, wantMethods) {
 		t.Errorf("Run's exported methods = %v, want %v", got, wantMethods)
 	}

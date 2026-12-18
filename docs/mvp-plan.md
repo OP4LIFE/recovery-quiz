@@ -45,6 +45,7 @@ Every error body is `{"error":{"code","message"}}`; the frontend picks its text 
 | `409` | `not_current_question` | `questionId` is not the current question (skipping ahead, unknown, or already answered; US-12 makes an identical repeat a success) |
 | `409` | `quiz_finished` | The session has no more questions |
 | `409` | `quiz_not_finished` | A result is asked for while questions remain (US-07) |
+| `410` | `result_unavailable` | The session's `scoringVersion` is no longer computed by this build (US-13) |
 | `500` | `internal_error` | Anything else; details go to the logs only |
 
 ## Data model (one DynamoDB item per session)
@@ -52,10 +53,10 @@ Every error body is `{"error":{"code","message"}}`; the frontend picks its text 
 | Attribute | Example |
 |---|---|
 | `sessionId` (PK) | random UUID |
-| `answers` | map `questionId → value` |
+| `answers` | list of `{questionId, value}`, in the order given (replayed with `ResumeRun`) |
 | `currentQuestionId` | `"sleep_quality"` |
 | `status` | `in_progress` / `done` |
-| `scoringVersion` | `"v1"` |
+| `scoringVersion` | `"v1"`: `quiz.ScoringVersion` when the session was created; the result is always computed with it |
 | `version` | number, for optimistic locking |
 | `expiresAt` | Unix timestamp (TTL) |
 
@@ -82,6 +83,10 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 - Fired rules are ranked: weakest area first (lowest area score, ties in area order); within an area, the rule whose answers lost the most points first; then rule order. The top 3 are kept.
 - If fewer than 2 fire, a general per-area fallback (e.g. `keep_sleep`) fills the gap for the weakest areas without a suggestion yet; it quotes that area's answers that lost points, or all of them if none did.
 - Each suggestion has a stable `id` (the client may show its own text for it, US-20) and English `text`. Texts are general habits only; a test checks them against a list of forbidden words.
+**Repeatable results (US-13, `internal/quiz/result.go`):**
+- `Run.Result(version)` returns score, label, areas, suggestions and `scoringVersion` together. It is computed from the stored answers on every request, never cached; a test checks the domain code imports nothing that reads the clock or randomness and never ranges over a map.
+- A session keeps the `scoringVersion` it was created with. A version this build does not compute is refused (`410 result_unavailable`), never scored with newer rules.
+- `testdata/rules_v1.golden` (every input to scoring, readable) and `testdata/results_v1.golden` (exact results for 630 answer sets) freeze v1. Any change that alters a result fails them: bump `ScoringVersion` and record the new version's files with `go test ./internal/quiz -run TestGolden -update`, which never overwrites existing ones.
 
 ## Build order (milestones)
 

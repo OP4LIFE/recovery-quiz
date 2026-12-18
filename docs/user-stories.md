@@ -171,9 +171,9 @@
 ### US-13 — Repeatable calculation
 > As the **developer**, I want scoring to be deterministic, so that results are reproducible and testable.
 
-- [ ] The same answers always give the same scores and suggestions (no randomness, no dependence on time)
-- [ ] The result is computed from the stored answers and can be recomputed at any time
-- [ ] The session stores a `scoringVersion`, so later rule changes don't silently change old results
+- [x] The same answers always give the same scores and suggestions (no randomness, no dependence on time) — *a test also checks the domain code's imports, and that it never ranges over a map or starts a goroutine*
+- [x] The result is computed from the stored answers and can be recomputed at any time — *`Run.Result` from answers replayed with `ResumeRun`; M3 stores the answers in order and recomputes on every `GET /result`*
+- [ ] The session stores a `scoringVersion`, so later rule changes don't silently change old results — *domain side done: `ScoringVersion` (`v1`), `Run.Result(version)` refuses other versions (`410 result_unavailable`), and golden files freeze v1's rules and results; M3 must store it on `POST /sessions`*
 
 *Ref: "ponovljiv izračun"*
 

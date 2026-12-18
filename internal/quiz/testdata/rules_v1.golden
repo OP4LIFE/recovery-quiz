@@ -1,0 +1,555 @@
+{
+  "scoringVersion": "v1",
+  "questions": [
+    {
+      "id": "sleep_hours",
+      "area": "sleep",
+      "topic": "Sleep per night",
+      "options": [
+        {
+          "value": "under_6",
+          "label": "Under 6 hours",
+          "points": 0,
+          "tags": [
+            "short_sleep"
+          ]
+        },
+        {
+          "value": "6_to_7",
+          "label": "6–7 hours",
+          "points": 1,
+          "tags": [
+            "short_sleep"
+          ]
+        },
+        {
+          "value": "7_to_9",
+          "label": "7–9 hours",
+          "points": 3
+        },
+        {
+          "value": "over_9",
+          "label": "More than 9 hours",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "id": "sleep_quality",
+      "area": "sleep",
+      "topic": "Sleep quality",
+      "options": [
+        {
+          "value": "1",
+          "label": "1 – Very poor",
+          "points": 0,
+          "tags": [
+            "poor_sleep_quality"
+          ]
+        },
+        {
+          "value": "2",
+          "label": "2 – Poor",
+          "points": 1,
+          "tags": [
+            "poor_sleep_quality"
+          ]
+        },
+        {
+          "value": "3",
+          "label": "3 – Okay",
+          "points": 2
+        },
+        {
+          "value": "4",
+          "label": "4 – Good",
+          "points": 3
+        },
+        {
+          "value": "5",
+          "label": "5 – Very good",
+          "points": 4
+        }
+      ]
+    },
+    {
+      "id": "screens_before_bed",
+      "area": "sleep",
+      "topic": "Screens before bed",
+      "options": [
+        {
+          "value": "rarely",
+          "label": "Rarely or never",
+          "points": 3
+        },
+        {
+          "value": "sometimes",
+          "label": "1–2 nights a week",
+          "points": 2
+        },
+        {
+          "value": "often",
+          "label": "3–5 nights a week",
+          "points": 1,
+          "tags": [
+            "screens_before_bed"
+          ]
+        },
+        {
+          "value": "daily",
+          "label": "Almost every night",
+          "points": 0,
+          "tags": [
+            "screens_before_bed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "training_sessions",
+      "area": "training",
+      "topic": "Training sessions per week",
+      "options": [
+        {
+          "value": "0",
+          "label": "None",
+          "points": 1,
+          "tags": [
+            "no_training"
+          ]
+        },
+        {
+          "value": "1_2",
+          "label": "1–2",
+          "points": 3
+        },
+        {
+          "value": "3",
+          "label": "3",
+          "points": 3
+        },
+        {
+          "value": "4_5",
+          "label": "4–5",
+          "points": 2
+        },
+        {
+          "value": "6_plus",
+          "label": "6 or more",
+          "points": 0,
+          "tags": [
+            "high_training_volume"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rest_days",
+      "area": "training",
+      "topic": "Rest days per week",
+      "showIf": {
+        "QuestionID": "training_sessions",
+        "Values": [
+          "4_5",
+          "6_plus"
+        ]
+      },
+      "options": [
+        {
+          "value": "none",
+          "label": "None",
+          "points": 0,
+          "tags": [
+            "no_rest_days"
+          ]
+        },
+        {
+          "value": "one",
+          "label": "One",
+          "points": 2
+        },
+        {
+          "value": "two_plus",
+          "label": "Two or more",
+          "points": 3
+        }
+      ]
+    },
+    {
+      "id": "training_intensity",
+      "area": "training",
+      "topic": "Training intensity",
+      "showIf": {
+        "QuestionID": "training_sessions",
+        "Values": [
+          "1_2",
+          "3",
+          "4_5",
+          "6_plus"
+        ]
+      },
+      "options": [
+        {
+          "value": "mostly_easy",
+          "label": "Mostly easy",
+          "points": 3
+        },
+        {
+          "value": "mixed",
+          "label": "A mix of easy and hard",
+          "points": 3
+        },
+        {
+          "value": "mostly_hard",
+          "label": "Mostly hard",
+          "points": 1,
+          "tags": [
+            "high_intensity"
+          ]
+        },
+        {
+          "value": "all_hard",
+          "label": "Almost always all-out",
+          "points": 0,
+          "tags": [
+            "high_intensity"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "recovery_routine",
+      "area": "training",
+      "topic": "Easing off after hard sessions",
+      "showIf": {
+        "QuestionID": "training_sessions",
+        "Values": [
+          "1_2",
+          "3",
+          "4_5",
+          "6_plus"
+        ]
+      },
+      "options": [
+        {
+          "value": "always",
+          "label": "Always",
+          "points": 3
+        },
+        {
+          "value": "often",
+          "label": "Often",
+          "points": 2
+        },
+        {
+          "value": "rarely",
+          "label": "Rarely",
+          "points": 1,
+          "tags": [
+            "skips_recovery_routine"
+          ]
+        },
+        {
+          "value": "never",
+          "label": "Never",
+          "points": 0,
+          "tags": [
+            "skips_recovery_routine"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "energy_level",
+      "area": "wellbeing",
+      "topic": "Daytime energy",
+      "options": [
+        {
+          "value": "1",
+          "label": "1 – Very little",
+          "points": 0,
+          "tags": [
+            "low_energy"
+          ]
+        },
+        {
+          "value": "2",
+          "label": "2 – Little",
+          "points": 1,
+          "tags": [
+            "low_energy"
+          ]
+        },
+        {
+          "value": "3",
+          "label": "3 – Some",
+          "points": 2
+        },
+        {
+          "value": "4",
+          "label": "4 – Plenty",
+          "points": 3
+        },
+        {
+          "value": "5",
+          "label": "5 – A lot",
+          "points": 4
+        }
+      ]
+    },
+    {
+      "id": "muscle_soreness",
+      "area": "wellbeing",
+      "topic": "Soreness lasting over two days",
+      "options": [
+        {
+          "value": "never",
+          "label": "Never",
+          "points": 3
+        },
+        {
+          "value": "sometimes",
+          "label": "Sometimes",
+          "points": 2
+        },
+        {
+          "value": "often",
+          "label": "Often",
+          "points": 1,
+          "tags": [
+            "persistent_soreness"
+          ]
+        },
+        {
+          "value": "almost_always",
+          "label": "Almost always",
+          "points": 0,
+          "tags": [
+            "persistent_soreness"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stress_level",
+      "area": "stress",
+      "topic": "Stress",
+      "options": [
+        {
+          "value": "1",
+          "label": "1 – Not at all",
+          "points": 4
+        },
+        {
+          "value": "2",
+          "label": "2 – A little",
+          "points": 3
+        },
+        {
+          "value": "3",
+          "label": "3 – Moderately",
+          "points": 2
+        },
+        {
+          "value": "4",
+          "label": "4 – Very",
+          "points": 1,
+          "tags": [
+            "high_stress"
+          ]
+        },
+        {
+          "value": "5",
+          "label": "5 – Extremely",
+          "points": 0,
+          "tags": [
+            "high_stress"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unwind_time",
+      "area": "stress",
+      "topic": "Time to unwind",
+      "options": [
+        {
+          "value": "daily",
+          "label": "Every day",
+          "points": 3
+        },
+        {
+          "value": "few_times_week",
+          "label": "A few times a week",
+          "points": 2
+        },
+        {
+          "value": "once_week",
+          "label": "About once a week",
+          "points": 1,
+          "tags": [
+            "little_downtime"
+          ]
+        },
+        {
+          "value": "rarely",
+          "label": "Rarely",
+          "points": 0,
+          "tags": [
+            "little_downtime"
+          ]
+        }
+      ]
+    }
+  ],
+  "areaWeights": [
+    {
+      "area": "sleep",
+      "weight": 1
+    },
+    {
+      "area": "training",
+      "weight": 1
+    },
+    {
+      "area": "wellbeing",
+      "weight": 1
+    },
+    {
+      "area": "stress",
+      "weight": 1
+    }
+  ],
+  "labels": [
+    {
+      "from": 0,
+      "to": 49,
+      "label": "needs_attention"
+    },
+    {
+      "from": 50,
+      "to": 74,
+      "label": "fair"
+    },
+    {
+      "from": 75,
+      "to": 100,
+      "label": "good"
+    }
+  ],
+  "suggestions": {
+    "min": 2,
+    "max": 3,
+    "rules": [
+      {
+        "id": "sleep_duration",
+        "area": "sleep",
+        "tags": [
+          "short_sleep"
+        ],
+        "text": "Pick a fixed bedtime that leaves room for 7–9 hours of sleep, and keep it on weekends too."
+      },
+      {
+        "id": "sleep_environment",
+        "area": "sleep",
+        "tags": [
+          "poor_sleep_quality"
+        ],
+        "text": "Keep your bedroom dark, quiet and cool, and follow the same short wind-down routine each night."
+      },
+      {
+        "id": "screens_off",
+        "area": "sleep",
+        "tags": [
+          "screens_before_bed"
+        ],
+        "text": "Put screens away 30–60 minutes before bed; read, stretch gently or listen to something calm instead."
+      },
+      {
+        "id": "start_moving",
+        "area": "training",
+        "tags": [
+          "no_training"
+        ],
+        "text": "Start with two short, easy sessions a week, such as a brisk walk or a bike ride, and build up slowly."
+      },
+      {
+        "id": "rest_days",
+        "area": "training",
+        "tags": [
+          "high_training_volume",
+          "no_rest_days"
+        ],
+        "text": "Plan at least one full rest day a week; your body adapts to training while it rests."
+      },
+      {
+        "id": "easier_sessions",
+        "area": "training",
+        "tags": [
+          "high_intensity"
+        ],
+        "text": "Keep most sessions at an easy, conversational pace and save hard efforts for one or two days a week."
+      },
+      {
+        "id": "cool_down",
+        "area": "training",
+        "tags": [
+          "skips_recovery_routine"
+        ],
+        "text": "Finish hard sessions with a 5–10 minute cool-down and keep the next day light."
+      },
+      {
+        "id": "daily_energy",
+        "area": "wellbeing",
+        "tags": [
+          "low_energy"
+        ],
+        "text": "Keep regular meal and sleep times, and get outside for a short walk during the day."
+      },
+      {
+        "id": "ease_soreness",
+        "area": "wellbeing",
+        "tags": [
+          "persistent_soreness"
+        ],
+        "text": "When soreness lingers, make the next sessions easier and raise your training load more gradually."
+      },
+      {
+        "id": "calm_minutes",
+        "area": "stress",
+        "tags": [
+          "high_stress"
+        ],
+        "text": "Set aside a few minutes every day for something that calms you, such as slow breathing or a quiet walk."
+      },
+      {
+        "id": "plan_downtime",
+        "area": "stress",
+        "tags": [
+          "little_downtime"
+        ],
+        "text": "Put time to unwind in your calendar, like a hobby or time with friends, and treat it as fixed."
+      },
+      {
+        "id": "keep_sleep",
+        "area": "sleep",
+        "text": "Keep your sleep habits steady: regular bed and wake times do most of the work."
+      },
+      {
+        "id": "keep_training",
+        "area": "training",
+        "text": "Keep your training balanced: mix easy and hard days and change your load step by step."
+      },
+      {
+        "id": "keep_wellbeing",
+        "area": "wellbeing",
+        "text": "Keep checking in with how you feel and ease off for a day or two when you feel run down."
+      },
+      {
+        "id": "keep_stress",
+        "area": "stress",
+        "text": "Keep protecting your time to unwind, especially in busy weeks."
+      }
+    ]
+  }
+}

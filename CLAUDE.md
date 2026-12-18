@@ -15,10 +15,12 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
   - `step.go`: `Step`/`ClientQuestion`/`ClientOption`, the client view (no points, tags or other questions)
   - `suggest.go`: `Run.Suggestions` (finished runs only): `suggestionRules` (tag rules + one fallback per area, stable IDs), ranking (weakest area, most points lost, rule order), 2–3 results (`MinSuggestions`/`MaxSuggestions`), each with `Because` reasons quoting `Question.Topic: option label`
   - `score.go`: `Run.Score` (finished runs only, else `ErrNotFinished`): area scores against the path's maximum, `TotalFrom` (weighted average, `areaWeights`), `LabelFor` (total → `Label` code via `labelBands`), half-up integer rounding
+  - `result.go`: `ScoringVersion` (`"v1"`), `Run.Result(version)` (score + suggestions + version, the `GET /result` body); other versions fail with `ErrUnsupportedScoringVersion`
+  - `testdata/rules_<v>.golden`, `testdata/results_<v>.golden`: freeze a scoring version (`result_golden_test.go`)
 
 - `internal/api/`: transport layer, standard library only (no AWS): `DecodeAnswer` (strict body parsing), `ErrorFor` (domain error → status, stable `Code*`, fixed message), `SubmitAnswer` (decode + `Run.Submit` + next `Step`). M3 handlers call it and add storage
 
-Not built yet: `scoringVersion` (US-13), Lambda handlers + DynamoDB (M3), SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
+Not built yet: Lambda handlers + DynamoDB (M3), SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
 ## Commands
 
@@ -33,7 +35,8 @@ Module name is `recoveryquiz` (`go 1.23` in `go.mod`). Standard library only so 
 ## Rules for the domain code
 
 - **The server decides.** The question bank, branching and scoring live only in Go. Clients see only `Step`; never add points, tags, areas or other questions to the client view. Question texts must not be copied into non-Go files (a test checks this).
-- **Deterministic (US-13).** No map iteration order, `time` or `rand` in anything that affects questions, scores or suggestions. Results must be recomputable from stored answers.
+- **Deterministic (US-13).** No map iteration order, `time` or `rand` in anything that affects questions, scores or suggestions. Results must be recomputable from stored answers. A test enforces an import allowlist (`allowedImports`) and forbids `range` over maps, goroutines and `select` in `internal/quiz`.
+- **Scoring versions are frozen.** Any change that can alter a result (points, tags, labels on options, topics, weights, label bands, suggestion rules or texts, ranking, rounding, branching) fails `TestGoldenRules`/`TestGoldenResults`. Never edit a recorded golden file: bump `ScoringVersion` and run `go test ./internal/quiz -run TestGolden -update` (it refuses to overwrite). Retiring a version removes its golden files.
 - **Stored IDs are forever.** Question IDs and option values end up in sessions: never rename or remove a released one; add new ones.
 - **Content limits.** Every path through the quiz has 8–12 questions across sleep, training, wellbeing and stress. Answers are single choice or a scale, never free text. General habits only: no diagnoses, medication, supplements, doses or personal data.
 - **Tags are constants.** Suggestion rules refer to `Tag*` constants, so a typo fails to compile. Add new tags to `KnownTags`, and give every tag a rule in `suggestionRules` (a test checks). A new question needs a unique `Topic`. Suggestion IDs are stored-forever like question IDs.

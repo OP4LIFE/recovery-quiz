@@ -22,6 +22,7 @@ const (
 	CodeNotCurrentQuestion = "not_current_question"
 	CodeQuizFinished       = "quiz_finished"
 	CodeQuizNotFinished    = "quiz_not_finished"
+	CodeResultUnavailable  = "result_unavailable"
 	CodeInternal           = "internal_error"
 )
 
@@ -61,9 +62,10 @@ type rejection struct {
 	message string
 }
 
-// rejections lists every domain error a client can cause. A rejected answer
+// rejections lists every domain error of package quiz. A rejected request
 // leaves the session unchanged, so every one of them is a 4xx: the client can
-// fix its request (or reload the session state) and retry.
+// fix its request (or reload the session state) and retry, or, for a result
+// whose scoring version is retired, start a new quiz.
 //
 // An answer to a question other than the current one is a 409, not a 400:
 // the request is well formed, but the client's view of the session is out of
@@ -78,6 +80,11 @@ var rejections = []rejection{
 		"This quiz is already finished."},
 	{quiz.ErrNotFinished, http.StatusConflict, CodeQuizNotFinished,
 		"This quiz is not finished yet. Answer the remaining questions first."},
+	// The session's scoring rules are no longer computed (US-13). Scoring it
+	// with today's rules would silently change a result the user has seen,
+	// so the result is gone for good: 410, not a retryable error.
+	{quiz.ErrUnsupportedScoringVersion, http.StatusGone, CodeResultUnavailable,
+		"This result was calculated with rules that are no longer available. Please take the quiz again."},
 }
 
 // ErrorFor turns err into what the client is told. A known domain error (even

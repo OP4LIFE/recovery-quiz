@@ -20,10 +20,11 @@ import (
 // TestEveryDomainErrorIsMapped fails when quiz gains one that is not listed
 // here, so a new domain error cannot silently become a 500.
 var domainErrors = map[string]error{
-	"ErrInvalidOption":      quiz.ErrInvalidOption,
-	"ErrNotCurrentQuestion": quiz.ErrNotCurrentQuestion,
-	"ErrFinished":           quiz.ErrFinished,
-	"ErrNotFinished":        quiz.ErrNotFinished,
+	"ErrInvalidOption":             quiz.ErrInvalidOption,
+	"ErrNotCurrentQuestion":        quiz.ErrNotCurrentQuestion,
+	"ErrFinished":                  quiz.ErrFinished,
+	"ErrNotFinished":               quiz.ErrNotFinished,
+	"ErrUnsupportedScoringVersion": quiz.ErrUnsupportedScoringVersion,
 }
 
 func TestErrorFor(t *testing.T) {
@@ -37,6 +38,7 @@ func TestErrorFor(t *testing.T) {
 		{"not current", quiz.ErrNotCurrentQuestion, http.StatusConflict, CodeNotCurrentQuestion},
 		{"finished", quiz.ErrFinished, http.StatusConflict, CodeQuizFinished},
 		{"not finished", quiz.ErrNotFinished, http.StatusConflict, CodeQuizNotFinished},
+		{"unsupported scoring version", quiz.ErrUnsupportedScoringVersion, http.StatusGone, CodeResultUnavailable},
 		{"wrapped", fmt.Errorf("stored answer 3: %w", quiz.ErrInvalidOption), http.StatusBadRequest, CodeInvalidOption},
 		{"doubly wrapped", fmt.Errorf("a: %w", fmt.Errorf("b: %w", quiz.ErrFinished)), http.StatusConflict, CodeQuizFinished},
 		{"invalid request", invalidRequest(errors.New("bad")), http.StatusBadRequest, CodeInvalidRequest},
