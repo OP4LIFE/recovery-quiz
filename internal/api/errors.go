@@ -22,6 +22,7 @@ const (
 	CodeInvalidRequest     = "invalid_request"
 	CodeInvalidOption      = "invalid_option"
 	CodeNotCurrentQuestion = "not_current_question"
+	CodeAnswerConflict     = "answer_conflict"
 	CodeQuizFinished       = "quiz_finished"
 	CodeQuizNotFinished    = "quiz_not_finished"
 	CodeResultUnavailable  = "result_unavailable"
@@ -73,13 +74,18 @@ type rejection struct {
 //
 // An answer to a question other than the current one is a 409, not a 400:
 // the request is well formed, but the client's view of the session is out of
-// date (for example a second tab, or an answer sent twice). US-12 will turn an
-// identical repeat into a success; a different answer stays a 409.
+// date (for example a second tab). An identical repeat of an earlier answer
+// is not an error at all (US-12, session.Service.Answer); a different answer
+// to an answered question is 409 answer_conflict.
 var rejections = []rejection{
 	{quiz.ErrInvalidOption, http.StatusBadRequest, CodeInvalidOption,
 		"That answer is not one of the options for this question."},
 	{quiz.ErrNotCurrentQuestion, http.StatusConflict, CodeNotCurrentQuestion,
 		"That question is not the current one. Reload to see where you are."},
+	// The question was already answered with something else (US-12): the
+	// first answer stands. The client reloads the session state to see it.
+	{quiz.ErrAnswerConflict, http.StatusConflict, CodeAnswerConflict,
+		"That question was already answered differently. Reload to see where you are."},
 	{quiz.ErrFinished, http.StatusConflict, CodeQuizFinished,
 		"This quiz is already finished."},
 	{quiz.ErrNotFinished, http.StatusConflict, CodeQuizNotFinished,

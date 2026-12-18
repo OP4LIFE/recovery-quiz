@@ -15,16 +15,17 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
   - `step.go`: `Step`/`ClientQuestion`/`ClientOption`, the client view (no points, tags or other questions)
   - `suggest.go`: `Run.Suggestions` (finished runs only): `suggestionRules` (tag rules + one fallback per area, stable IDs), ranking (weakest area, most points lost, rule order), 2–3 results (`MinSuggestions`/`MaxSuggestions`), each with `Because` reasons quoting `Question.Topic: option label`
   - `score.go`: `Run.Score` (finished runs only, else `ErrNotFinished`): area scores against the path's maximum, `TotalFrom` (weighted average, `areaWeights`), `LabelFor` (total → `Label` code via `labelBands`), half-up integer rounding
+  - `repeat.go`: `Run.Repeat` (US-12): an answer already given → the step that followed it; another value → `ErrAnswerConflict`; never changes the run
   - `result.go`: `ScoringVersion` (`"v1"`), `Run.Result(version)` (score + suggestions + version, the `GET /result` body); other versions fail with `ErrUnsupportedScoringVersion`
   - `testdata/rules_<v>.golden`, `testdata/results_<v>.golden`: freeze a scoring version (`result_golden_test.go`)
 
-- `internal/session/`: anonymous sessions, standard library only: `Session` (answers, `ScoringVersion`, `Version`, `ExpiresAt`), `Store` interface, `ErrNotFound`/`ErrExists`, `NewID`/`ValidID` (UUID v4), `TTL` (24 h), `MemoryStore`, `Service` (`Start`, `Load` = expiry check + `ResumeRun`, `State`). Current question/done are never stored, always replayed from answers
+- `internal/session/`: anonymous sessions, standard library only: `Session` (answers, `ScoringVersion`, `Version`, `ExpiresAt`), `Store` interface (`Create`, `Get`, `Update` = compare-and-set on `Version`), `ErrNotFound`/`ErrExists`/`ErrConflict`, `NewID`/`ValidID` (UUID v4), `TTL` (24 h), `MemoryStore`, `Service` (`Start`, `Load` = expiry check + `ResumeRun`, `State`, `Answer` = repeat/conflict check + `Submit` + conditional `Update`, retried from a fresh read on `ErrConflict`; `Result` with the stored scoring version). Current question/done are never stored, always replayed from answers
   - `storetest/`: the `Store` contract; every store runs `storetest.Run`
-  - `dynamo/`: the DynamoDB `Store` (conditional create, consistent reads, strict item decoding). Its DynamoDB Local test runs only with `DYNAMODB_ENDPOINT` set
-- `internal/api/`: transport layer, standard library only (no AWS): `DecodeAnswer` (strict body parsing), `ErrorFor` (domain/session error → status, stable `Code*`, fixed message), `SubmitAnswer` (decode + `Run.Submit` + next `Step`), `Handler` (`net/http`: `POST /sessions`, `GET /sessions/{id}`; JSON, `Cache-Control: no-store`, 5xx causes logged, never sent)
+  - `dynamo/`: the DynamoDB `Store` (conditional create, conditional `UpdateItem` on `version` with `attribute_exists`, consistent reads, strict item decoding). Its DynamoDB Local test runs only with `DYNAMODB_ENDPOINT` set
+- `internal/api/`: transport layer, standard library only (no AWS): `DecodeAnswer` (strict body parsing), `ErrorFor` (domain/session error → status, stable `Code*`, fixed message), `SubmitAnswer` (decode + `Run.Submit` + next `Step`), `Handler` (`net/http`: `POST /sessions`, `GET /sessions/{id}`, `POST /sessions/{id}/answers`, `GET /sessions/{id}/result`; JSON, `Cache-Control: no-store`, 5xx causes logged, never sent)
 - `cmd/api/`: Lambda entry point (`TABLE_NAME`, optional `DYNAMODB_ENDPOINT`) and the API Gateway HTTP API v2 ↔ `http.Handler` adapter. Build with `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc ./cmd/api`
 
-Not built yet: `POST /answers` and `GET /result` (US-12, M3), SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
+Not built yet: SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
 ## Commands
 
@@ -38,7 +39,7 @@ Module name is `recoveryquiz` (`go 1.26` in `go.mod`, required by the AWS SDK). 
 
 ### DynamoDB Local
 
-`go test ./...` skips `TestStoreContractDynamoDBLocal` unless `DYNAMODB_ENDPOINT` is set. Run it after any change to `internal/session/dynamo` or `storetest`, and for US-12's conditional writes. It needs Docker running; each subtest creates and deletes its own table, so no setup is needed.
+`go test ./...` skips `TestStoreContractDynamoDBLocal` unless `DYNAMODB_ENDPOINT` is set. Run it after any change to `internal/session/dynamo` or `storetest`, and for any change to the conditional writes (`Store.Update`, `Service.Answer`). It needs Docker running; each subtest creates and deletes its own table, so no setup is needed.
 
 ```
 docker run --rm -d --name rq-dynamodb-local -p 8000:8000 amazon/dynamodb-local
@@ -65,7 +66,7 @@ In PowerShell, set the variable first: `$env:DYNAMODB_ENDPOINT = 'http://localho
 - Table-driven unit tests per file (`*_test.go`).
 - `us15_acceptance_test.go` is the regression net for rule changes: hand-worked scores and `us15Paths`, the exact question sequence of every path. A new branch or follow-up must update `us15Paths` on purpose.
 - `paths_test.go` has `allPaths`, which walks every distinct path through a bank. Tests over "every run" must use it, so new follow-ups are covered automatically.
-- One acceptance test file per story, `usNN_acceptance_test.go`, with one test per acceptance criterion, run against the real `DefaultBank()`. Put it in the package the story is about (US-04's and US-11's are in `internal/api`, sharing a small path walker, `walk`, because `allPaths` is internal to `quiz`). When a criterion needs HTTP or the frontend, pin the domain contract now and note what the later milestone must check.
+- One acceptance test file per story, `usNN_acceptance_test.go`, with one test per acceptance criterion, run against the real `DefaultBank()`. Put it in the package the story is about (US-04's, US-11's and US-12's are in `internal/api`, sharing a small path walker, `walk`, because `allPaths` is internal to `quiz`). When a criterion needs HTTP or the frontend, pin the domain contract now and note what the later milestone must check.
 
 ## Git workflow
 

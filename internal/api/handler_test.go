@@ -175,6 +175,13 @@ func TestHandlerRoutes(t *testing.T) {
 		{http.MethodDelete, "/sessions/" + id, 404, CodeNotFound},
 		{http.MethodPost, "/sessions/" + id, 404, CodeNotFound},
 		{http.MethodPut, "/sessions", 404, CodeNotFound},
+		{http.MethodGet, "/sessions/" + id + "/answers", 404, CodeNotFound},
+		{http.MethodPut, "/sessions/" + id + "/answers", 404, CodeNotFound},
+		{http.MethodPost, "/sessions/" + id + "/answers/", 404, CodeNotFound},
+		{http.MethodPost, "/sessions/" + id + "/result", 404, CodeNotFound},
+		{http.MethodGet, "/sessions/" + id + "/results", 404, CodeNotFound},
+		{http.MethodGet, "/sessions/3f1c2b9a-7d4e-4a6b-9c8d-0e1f2a3b4c5d/result", 404, CodeSessionNotFound},
+		{http.MethodGet, "/sessions/not-an-id/result", 404, CodeSessionNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
@@ -202,6 +209,7 @@ func (f failingStore) Create(context.Context, session.Session) error { return f.
 func (f failingStore) Get(context.Context, string) (session.Session, error) {
 	return session.Session{}, f.err
 }
+func (f failingStore) Update(context.Context, string, int64, []quiz.Answer) error { return f.err }
 
 // A storage failure is a 500 with a generic body; the cause goes to the logs
 // only. It must never be a 404, or the client would throw away a session
@@ -210,12 +218,15 @@ func TestHandlerStorageFailure(t *testing.T) {
 	secret := "arn:aws:dynamodb:eu-central-1:123456789012:table/sessions throttled"
 	s := newServer(t)
 	s.svc.Store = failingStore{errors.New(secret)}
-	for _, req := range []struct{ method, path string }{
-		{http.MethodPost, "/sessions"},
-		{http.MethodGet, "/sessions/3f1c2b9a-7d4e-4a6b-9c8d-0e1f2a3b4c5d"},
+	id := "3f1c2b9a-7d4e-4a6b-9c8d-0e1f2a3b4c5d"
+	for _, req := range []struct{ method, path, body string }{
+		{http.MethodPost, "/sessions", ""},
+		{http.MethodGet, "/sessions/" + id, ""},
+		{http.MethodPost, "/sessions/" + id + "/answers", answerBody("sleep_hours", "7_8")},
+		{http.MethodGet, "/sessions/" + id + "/result", ""},
 	} {
 		s.logs.Reset()
-		w := s.do(t, req.method, req.path, "")
+		w := s.do(t, req.method, req.path, req.body)
 		if w.Code != http.StatusInternalServerError {
 			t.Errorf("%s %s: status %d, want 500", req.method, req.path, w.Code)
 		}
@@ -255,6 +266,8 @@ func TestHandlerLogsNoSessionID(t *testing.T) {
 	id := "3f1c2b9a-7d4e-4a6b-9c8d-0e1f2a3b4c5d"
 	s.svc.Store = failingStore{errors.New("boom")}
 	s.do(t, http.MethodGet, "/sessions/"+id, "")
+	s.do(t, http.MethodPost, "/sessions/"+id+"/answers", answerBody("sleep_hours", "7_8"))
+	s.do(t, http.MethodGet, "/sessions/"+id+"/result", "")
 	if strings.Contains(s.logs.String(), id) {
 		t.Errorf("log contains the session ID: %s", s.logs.String())
 	}

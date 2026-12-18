@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -10,8 +11,19 @@ import (
 
 // Handler serves the quiz API:
 //
-//	POST /sessions       start an anonymous session → 201 State
-//	GET  /sessions/{id}  the session's current step  → 200 State, or 404 session_not_found
+//	POST /sessions                start an anonymous session → 201 State
+//	GET  /sessions/{id}           the session's current step  → 200 State
+//	POST /sessions/{id}/answers   answer the current question → 200 State (the next step)
+//	GET  /sessions/{id}/result    the finished quiz's result  → 200 quiz.Result
+//
+// An unknown, malformed or expired session is 404 session_not_found on every
+// route that takes an ID.
+//
+// POST /answers is idempotent per question (US-12): sending an answer that
+// is already stored returns the response the first request got, without
+// storing anything; a different answer to an answered question is 409
+// answer_conflict. Concurrent requests are serialised by a conditional
+// write in storage, so the quiz never moves twice.
 //
 // Every response is JSON and marked Cache-Control: no-store, so a refresh
 // always asks the server for the current state (US-04). Any other path or
@@ -31,6 +43,8 @@ func NewHandler(svc *session.Service, log *slog.Logger) *Handler {
 	h := &Handler{svc: svc, log: log, mux: http.NewServeMux()}
 	h.mux.HandleFunc("POST /sessions", h.startSession)
 	h.mux.HandleFunc("GET /sessions/{id}", h.getSession)
+	h.mux.HandleFunc("POST /sessions/{id}/answers", h.postAnswer)
+	h.mux.HandleFunc("GET /sessions/{id}/result", h.getResult)
 	h.mux.HandleFunc("/", h.notFound)
 	return h
 }
@@ -56,6 +70,36 @@ func (h *Handler) getSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.write(w, http.StatusOK, st)
+}
+
+func (h *Handler) postAnswer(w http.ResponseWriter, r *http.Request) {
+	// Read one byte past the limit, so DecodeAnswer sees an oversized body
+	// as too large without the whole of it ever being read.
+	body, err := io.ReadAll(io.LimitReader(r.Body, MaxAnswerBytes+1))
+	if err != nil {
+		h.fail(w, r, invalidRequest(err))
+		return
+	}
+	req, err := DecodeAnswer(body)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	st, err := h.svc.Answer(r.Context(), r.PathValue("id"), req.QuestionID, req.Value)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.write(w, http.StatusOK, st)
+}
+
+func (h *Handler) getResult(w http.ResponseWriter, r *http.Request) {
+	res, err := h.svc.Result(r.Context(), r.PathValue("id"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.write(w, http.StatusOK, res)
 }
 
 func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {

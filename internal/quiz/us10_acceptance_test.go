@@ -114,8 +114,11 @@ func TestUS10_ClientCannotPickOrSkipQuestions(t *testing.T) {
 	// conscious choice that keeps this criterion, so update this list only
 	// after checking that.
 	// Score (US-07), Suggestions (US-08) and Result (US-13) only read a
-	// finished run, so they cannot move a run.
-	wantMethods := []string{"Answers", "Current", "Done", "Progress", "Result", "Score", "Step", "Submit", "Suggestions"}
+	// finished run, so they cannot move a run. Repeat (US-12) only reads
+	// answers already given: it returns the step the client was shown after
+	// one of them, so it reveals nothing the client has not seen and cannot
+	// move a run either.
+	wantMethods := []string{"Answers", "Current", "Done", "Progress", "Repeat", "Result", "Score", "Step", "Submit", "Suggestions"}
 	if got := exportedMethods(reflect.TypeOf(&Run{})); !reflect.DeepEqual(got, wantMethods) {
 		t.Errorf("Run's exported methods = %v, want %v", got, wantMethods)
 	}

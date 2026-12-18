@@ -37,6 +37,11 @@ var (
 	// random 122-bit IDs it does not happen in practice; it is an internal
 	// error, never the client's fault.
 	ErrExists = errors.New("session already exists")
+	// ErrConflict is returned by Store.Update when the stored session is not
+	// at the version the caller read: another request wrote it in between,
+	// or it is gone. Service retries from a fresh read, so it never reaches
+	// a client as such.
+	ErrConflict = errors.New("session changed since it was read")
 )
 
 // Session is one stored quiz session.
@@ -72,6 +77,16 @@ type Store interface {
 	// expiry (Service does), so it may return an expired session that has
 	// not been deleted yet.
 	Get(ctx context.Context, id string) (Session, error)
+	// Update replaces the answers of session id and sets its Version to
+	// version+1, only if the stored Version is version. Otherwise, also when
+	// there is no session id, it returns ErrConflict and changes nothing (in
+	// particular, it never creates a session). Nothing else is changed:
+	// ScoringVersion and ExpiresAt stay as created.
+	//
+	// It is a compare-and-set, atomic in storage (a DynamoDB conditional
+	// write), so of concurrent updates from the same version exactly one
+	// wins (US-12).
+	Update(ctx context.Context, id string, version int64, answers []quiz.Answer) error
 }
 
 // NewID returns a random version 4 UUID in its canonical lowercase form. It

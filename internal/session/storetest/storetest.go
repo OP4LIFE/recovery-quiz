@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -30,6 +31,13 @@ func Run(t *testing.T, newStore func(t *testing.T) session.Store) {
 		{"NoSharedMemory", noSharedMemory},
 		{"ExpiredStillReturned", expiredStillReturned},
 		{"ConcurrentCreates", concurrentCreates},
+		{"UpdateThenGet", updateThenGet},
+		{"UpdateStaleVersionChangesNothing", updateStale},
+		{"UpdateUnknownCreatesNothing", updateUnknown},
+		{"UpdateNoSharedMemory", updateNoSharedMemory},
+		{"ConcurrentUpdates", concurrentUpdates},
+		{"ConcurrentSameAnswer", concurrentSameAnswer},
+		{"ConcurrentDifferentAnswers", concurrentDifferentAnswers},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { tt.fn(t, newStore(t)) })
@@ -181,5 +189,201 @@ func concurrentCreates(t *testing.T, st session.Store) {
 	}
 	if wins != 1 {
 		t.Errorf("%d creates succeeded, want exactly 1", wins)
+	}
+}
+
+func mustCreate(t *testing.T, st session.Store, s session.Session) {
+	t.Helper()
+	if err := st.Create(context.Background(), s); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+}
+
+// Update replaces the answers and bumps the version by one; the scoring
+// version and expiry stay as created.
+func updateThenGet(t *testing.T, st session.Store) {
+	ctx := context.Background()
+	s := sample(t)
+	mustCreate(t, st, s)
+	var answers []quiz.Answer
+	for i, a := range []quiz.Answer{{QuestionID: "sleep_hours", Value: "7_8"}, {QuestionID: "sleep_quality", Value: "3"}} {
+		answers = append(answers, a)
+		if err := st.Update(ctx, s.ID, s.Version, answers); err != nil {
+			t.Fatalf("Update %d: %v", i, err)
+		}
+		s.Answers, s.Version = slices.Clone(answers), s.Version+1
+		if got := mustGet(t, st, s.ID); !same(got, s) {
+			t.Fatalf("after Update %d: %+v, want %+v", i, got, s)
+		}
+	}
+}
+
+// An update from any version but the stored one is refused and changes
+// nothing: that is what makes a lost race visible.
+func updateStale(t *testing.T, st session.Store) {
+	ctx := context.Background()
+	s := sample(t, quiz.Answer{QuestionID: "a", Value: "1"})
+	s.Version = 4
+	mustCreate(t, st, s)
+	for _, v := range []int64{0, 1, 3, 5, -4} {
+		err := st.Update(ctx, s.ID, v, []quiz.Answer{{QuestionID: "b", Value: "2"}})
+		if !errors.Is(err, session.ErrConflict) {
+			t.Errorf("Update from version %d: error = %v, want ErrConflict", v, err)
+		}
+	}
+	if got := mustGet(t, st, s.ID); !same(got, s) {
+		t.Errorf("after refused Updates: %+v, want %+v", got, s)
+	}
+}
+
+// Updating a session that is not there (never was, or expired and deleted)
+// is a conflict, and never creates it.
+func updateUnknown(t *testing.T, st session.Store) {
+	ctx := context.Background()
+	s := sample(t)
+	for _, v := range []int64{0, 1} {
+		if err := st.Update(ctx, s.ID, v, []quiz.Answer{{QuestionID: "a", Value: "1"}}); !errors.Is(err, session.ErrConflict) {
+			t.Errorf("Update(unknown, %d) error = %v, want ErrConflict", v, err)
+		}
+	}
+	if _, err := st.Get(ctx, s.ID); !errors.Is(err, session.ErrNotFound) {
+		t.Errorf("Update created a session: Get error = %v", err)
+	}
+}
+
+func updateNoSharedMemory(t *testing.T, st session.Store) {
+	s := sample(t)
+	mustCreate(t, st, s)
+	answers := []quiz.Answer{{QuestionID: "a", Value: "1"}}
+	if err := st.Update(context.Background(), s.ID, 1, answers); err != nil {
+		t.Fatal(err)
+	}
+	answers[0].Value = "changed after Update"
+	if got := mustGet(t, st, s.ID); got.Answers[0].Value != "1" {
+		t.Errorf("stored answers changed through the caller's slice: %v", got.Answers)
+	}
+}
+
+// Of many concurrent updates from the same version, exactly one wins, and
+// the stored answers are the winner's.
+func concurrentUpdates(t *testing.T, st session.Store) {
+	const n = 8
+	s := sample(t)
+	mustCreate(t, st, s)
+	var wg sync.WaitGroup
+	errs := make([]error, n)
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = st.Update(context.Background(), s.ID, 1, []quiz.Answer{{QuestionID: "a", Value: fmt.Sprint(i)}})
+		}()
+	}
+	wg.Wait()
+	winner := -1
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			if winner >= 0 {
+				t.Errorf("updates %d and %d both succeeded", winner, i)
+			}
+			winner = i
+		case !errors.Is(err, session.ErrConflict):
+			t.Errorf("update %d: %v", i, err)
+		}
+	}
+	if winner < 0 {
+		t.Fatal("no update succeeded")
+	}
+	got := mustGet(t, st, s.ID)
+	if got.Version != 2 || len(got.Answers) != 1 || got.Answers[0].Value != fmt.Sprint(winner) {
+		t.Errorf("stored %+v, want version 2 with update %d's answer", got, winner)
+	}
+}
+
+// service runs a session.Service over st with the real bank, at a time when
+// sample sessions are live.
+func service(st session.Store) *session.Service {
+	svc := session.NewService(st, quiz.DefaultBank())
+	svc.Now = func() time.Time { return time.Unix(1_800_000_000, 0) }
+	return svc
+}
+
+// answerConcurrently sends n answers to session id at once through svc.
+// value(i) is the value request i sends to the first question.
+func answerConcurrently(svc *session.Service, id string, n int, value func(i int) string) ([]session.State, []error) {
+	q, _ := quiz.NewRun(svc.Bank).Current()
+	states := make([]session.State, n)
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			states[i], errs[i] = svc.Answer(context.Background(), id, q.ID, value(i))
+		}()
+	}
+	wg.Wait()
+	return states, errs
+}
+
+// The same answer sent many times at once (a double-click, a retry racing
+// the original) is stored once, and every request gets the same response
+// (US-12).
+func concurrentSameAnswer(t *testing.T, st session.Store) {
+	const n = 8
+	svc := service(st)
+	s := sample(t)
+	mustCreate(t, st, s)
+	q, _ := quiz.NewRun(svc.Bank).Current()
+	value := q.Options[0].Value
+
+	states, errs := answerConcurrently(svc, s.ID, n, func(int) string { return value })
+	want := quiz.NewRun(svc.Bank)
+	if err := want.Submit(q.ID, value); err != nil {
+		t.Fatal(err)
+	}
+	for i := range n {
+		if errs[i] != nil {
+			t.Errorf("request %d: %v", i, errs[i])
+		} else if !reflect.DeepEqual(states[i], session.State{SessionID: s.ID, Step: want.Step()}) {
+			t.Errorf("request %d got %+v, want %+v", i, states[i], want.Step())
+		}
+	}
+	got := mustGet(t, st, s.ID)
+	if !reflect.DeepEqual(got.Answers, want.Answers()) || got.Version != 2 {
+		t.Errorf("stored %+v, want the answer once at version 2", got)
+	}
+}
+
+// Different answers to the same question sent at once: exactly one is
+// stored, its request succeeds, and every other one is a conflict (US-12).
+func concurrentDifferentAnswers(t *testing.T, st session.Store) {
+	svc := service(st)
+	s := sample(t)
+	mustCreate(t, st, s)
+	q, _ := quiz.NewRun(svc.Bank).Current()
+	n := len(q.Options)
+
+	_, errs := answerConcurrently(svc, s.ID, n, func(i int) string { return q.Options[i].Value })
+	winner := -1
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			if winner >= 0 {
+				t.Errorf("answers %d and %d both succeeded", winner, i)
+			}
+			winner = i
+		case !errors.Is(err, quiz.ErrAnswerConflict):
+			t.Errorf("answer %d: %v, want ErrAnswerConflict", i, err)
+		}
+	}
+	if winner < 0 {
+		t.Fatal("no answer succeeded")
+	}
+	got := mustGet(t, st, s.ID)
+	want := []quiz.Answer{{QuestionID: q.ID, Value: q.Options[winner].Value}}
+	if !reflect.DeepEqual(got.Answers, want) || got.Version != 2 {
+		t.Errorf("stored %+v, want %v at version 2", got, want)
 	}
 }

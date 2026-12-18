@@ -3,7 +3,8 @@
 //	sessionId       S  partition key, random UUID
 //	answers         L  of M {questionId S, value S}, in the order given
 //	scoringVersion  S  e.g. "v1"
-//	version         N  write counter for optimistic locking (US-12)
+//	version         N  write counter; every answer is a conditional update on
+//	                   it (optimistic locking, US-12)
 //	expiresAt       N  Unix seconds; the table's TTL attribute
 //
 // The current question and whether the quiz is finished are not stored:
@@ -41,6 +42,7 @@ const (
 type API interface {
 	PutItem(ctx context.Context, in *dynamodb.PutItemInput, optFns ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error)
 	GetItem(ctx context.Context, in *dynamodb.GetItemInput, optFns ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error)
+	UpdateItem(ctx context.Context, in *dynamodb.UpdateItemInput, optFns ...func(*dynamodb.Options)) (*dynamodb.UpdateItemOutput, error)
 }
 
 // Store is a session.Store in one DynamoDB table.
@@ -94,20 +96,65 @@ func (s *Store) Get(ctx context.Context, id string) (session.Session, error) {
 	return fromItem(out.Item)
 }
 
-func toItem(s session.Session) map[string]types.AttributeValue {
-	answers := make([]types.AttributeValue, len(s.Answers))
-	for i, a := range s.Answers {
-		answers[i] = &types.AttributeValueMemberM{Value: map[string]types.AttributeValue{
+// Update implements session.Store with a conditional update (US-12): the
+// answers and the version are set only if the item exists and is still at
+// version. attribute_exists keeps an update from creating an item (a
+// "phantom upsert") for a session that has expired and been deleted.
+// ScoringVersion and expiresAt are not touched.
+func (s *Store) Update(ctx context.Context, id string, version int64, answers []quiz.Answer) error {
+	_, err := s.client.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:           aws.String(s.table),
+		Key:                 map[string]types.AttributeValue{attrID: &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:    aws.String(updateExpression),
+		ConditionExpression: aws.String(updateCondition),
+		ExpressionAttributeNames: map[string]string{
+			"#id": attrID,
+			"#a":  attrAnswers,
+			"#v":  attrVersion,
+		},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":a":    answersValue(answers),
+			":prev": numberValue(version),
+			":next": numberValue(version + 1),
+		},
+	})
+	var failed *types.ConditionalCheckFailedException
+	if errors.As(err, &failed) {
+		return session.ErrConflict
+	}
+	if err != nil {
+		return fmt.Errorf("dynamodb update: %w", err)
+	}
+	return nil
+}
+
+const (
+	updateExpression = "SET #a = :a, #v = :next"
+	updateCondition  = "attribute_exists(#id) AND #v = :prev"
+)
+
+func answersValue(answers []quiz.Answer) *types.AttributeValueMemberL {
+	list := make([]types.AttributeValue, len(answers))
+	for i, a := range answers {
+		list[i] = &types.AttributeValueMemberM{Value: map[string]types.AttributeValue{
 			attrQuestionID: &types.AttributeValueMemberS{Value: a.QuestionID},
 			attrValue:      &types.AttributeValueMemberS{Value: a.Value},
 		}}
 	}
+	return &types.AttributeValueMemberL{Value: list}
+}
+
+func numberValue(n int64) *types.AttributeValueMemberN {
+	return &types.AttributeValueMemberN{Value: strconv.FormatInt(n, 10)}
+}
+
+func toItem(s session.Session) map[string]types.AttributeValue {
 	return map[string]types.AttributeValue{
 		attrID:             &types.AttributeValueMemberS{Value: s.ID},
-		attrAnswers:        &types.AttributeValueMemberL{Value: answers},
+		attrAnswers:        answersValue(s.Answers),
 		attrScoringVersion: &types.AttributeValueMemberS{Value: s.ScoringVersion},
-		attrVersion:        &types.AttributeValueMemberN{Value: strconv.FormatInt(s.Version, 10)},
-		attrExpiresAt:      &types.AttributeValueMemberN{Value: strconv.FormatInt(s.ExpiresAt.Unix(), 10)},
+		attrVersion:        numberValue(s.Version),
+		attrExpiresAt:      numberValue(s.ExpiresAt.Unix()),
 	}
 }
 

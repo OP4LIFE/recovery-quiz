@@ -25,8 +25,9 @@ import (
 // every point of every path, and an unknown, malformed or expired ID is a 404
 // session_not_found after which POST /sessions starts cleanly.
 //
-// Answers cannot be posted over HTTP until US-12, so sessions part-way
-// through are written to the store directly, as POST /answers will store them.
+// Sessions part-way through are written to the store directly, as POST
+// /answers (US-12) stores them, so every point of every path is reached
+// without posting each answer.
 
 // seed stores a live session with answers and returns its ID.
 func (s *server) seed(t *testing.T, answers []quiz.Answer) string {

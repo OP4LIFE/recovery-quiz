@@ -91,6 +91,69 @@ func (s *Service) Load(ctx context.Context, id string) (Session, *quiz.Run, erro
 	return sess, run, nil
 }
 
+// writeAttempts bounds how often Answer reads and writes again after a
+// conflicting write. A conflict means another request for the same session
+// won in between; every win adds an answer, so a few attempts settle any
+// real double-submit, and a store that keeps conflicting cannot loop forever.
+const writeAttempts = 5
+
+// Answer records value as the answer to questionID in session id and returns
+// the step the client should show next. It is safe to repeat and to run
+// concurrently (US-12):
+//
+//   - the same answer to an already answered question returns the same state
+//     the first request got, and stores nothing;
+//   - a different answer to it is quiz.ErrAnswerConflict;
+//   - any other answer goes through quiz.Run.Submit, and its errors are
+//     returned as they are (the client's fault, a 4xx).
+//
+// The new answers are written with Store.Update, conditional on the version
+// that was read. If another request wrote the session in between, the write
+// is refused and Answer starts again from a fresh read, where that request's
+// answer is now visible: an identical one makes this a repeat, a different
+// one a conflict. So two requests can never both advance the quiz, whatever
+// their timing.
+func (s *Service) Answer(ctx context.Context, id, questionID, value string) (State, error) {
+	for range writeAttempts {
+		sess, run, err := s.Load(ctx, id)
+		if err != nil {
+			return State{}, err
+		}
+		step, repeat, err := run.Repeat(questionID, value)
+		if err != nil {
+			return State{}, err
+		}
+		if repeat {
+			return State{SessionID: id, Step: step}, nil
+		}
+		if err := run.Submit(questionID, value); err != nil {
+			return State{}, err
+		}
+		err = s.Store.Update(ctx, id, sess.Version, run.Answers())
+		if errors.Is(err, ErrConflict) {
+			continue
+		}
+		if err != nil {
+			return State{}, fmt.Errorf("saving answer: %v", err)
+		}
+		return State{SessionID: id, Step: run.Step()}, nil
+	}
+	return State{}, fmt.Errorf("saving answer: %d conflicting writes in a row", writeAttempts)
+}
+
+// Result returns the result of finished session id, computed from its stored
+// answers with the scoring version stored in it, never the current one
+// (US-13). It is quiz.ErrNotFinished while questions remain, and
+// quiz.ErrUnsupportedScoringVersion if this build no longer computes the
+// session's version.
+func (s *Service) Result(ctx context.Context, id string) (quiz.Result, error) {
+	sess, run, err := s.Load(ctx, id)
+	if err != nil {
+		return quiz.Result{}, err
+	}
+	return run.Result(sess.ScoringVersion)
+}
+
 // State returns the step a returning client should show for session id: the
 // current question, or done when every question is answered (US-04).
 func (s *Service) State(ctx context.Context, id string) (State, error) {

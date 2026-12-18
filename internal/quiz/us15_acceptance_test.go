@@ -21,11 +21,11 @@ import (
 //
 // Idempotency is pinned at the domain level only: a repeated or conflicting
 // answer is refused and changes nothing, and the stored answers say which
-// of the two it was. M3 (US-12) must add the storage tests: an identical
-// repeat of a stored answer returns the same response as the first time, a
-// different answer to an answered question is a 409, and two concurrent
-// answers to the same question store exactly one, tested against DynamoDB
-// Local.
+// of the two it was. US-12 builds on it: Run.Repeat tells the two apart
+// (repeat_test.go), and the storage tests are in internal/api
+// (us12_acceptance_test.go: an identical repeat returns the same response, a
+// different answer is a 409, concurrent answers store exactly one) and in the
+// session.Store contract, which also runs against DynamoDB Local.
 
 // us15Run plays answers through a new run of the real bank and checks that
 // it finishes exactly after the last one.

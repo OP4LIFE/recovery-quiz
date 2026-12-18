@@ -32,7 +32,7 @@ Browser (mobile) ──HTTPS──> CloudFront ──> S3 (static frontend)
 |---|---|---|
 | `POST` | `/sessions` | Create an anonymous session → `201 { sessionId, done, question, progress }` (body ignored) |
 | `GET` | `/sessions/{id}` | Current state, used on refresh → `200 { sessionId, done, question, progress }`: the current question **or** `done: true` · `404 session_not_found` if unknown, malformed or expired |
-| `POST` | `/sessions/{id}/answers` | `{ questionId, value }` → the next question or `done: true` · idempotent per `questionId` |
+| `POST` | `/sessions/{id}/answers` | `{ questionId, value }` → `200 { sessionId, done, question, progress }`: the next question or `done: true` · idempotent per `questionId`: an answer already stored returns the response it got the first time, a different one is `409 answer_conflict` (US-12) |
 | `GET` | `/sessions/{id}/result` | `{ total, label, areas[{ area, score }], suggestions[{ id, text, because[{ questionId, answer, text }] }], scoringVersion }` · `409 quiz_not_finished` until every question is answered |
 
 Every response is JSON with `Cache-Control: no-store`, so a refresh always reaches the server (US-04).
@@ -46,7 +46,8 @@ Every error body is `{"error":{"code","message"}}`; the frontend picks its text 
 | `400` | `invalid_option` | `value` is not an option of the current question |
 | `404` | `session_not_found` | The session ID is unknown, malformed or expired (US-04); the frontend starts a new quiz with a short notice |
 | `404` | `not_found` | No such route or method |
-| `409` | `not_current_question` | `questionId` is not the current question (skipping ahead, unknown, or already answered; US-12 makes an identical repeat a success) |
+| `409` | `not_current_question` | `questionId` is not the current question and was not answered (skipping ahead, unknown, or not on this path) |
+| `409` | `answer_conflict` | `questionId` was already answered with a different value; the first answer stands (US-12). The same value again is a `200` with the original response |
 | `409` | `quiz_finished` | The session has no more questions |
 | `409` | `quiz_not_finished` | A result is asked for while questions remain (US-07) |
 | `410` | `result_unavailable` | The session's `scoringVersion` is no longer computed by this build (US-13) |
@@ -59,10 +60,15 @@ Every error body is `{"error":{"code","message"}}`; the frontend picks its text 
 | `sessionId` (PK) | random UUID |
 | `answers` | list of `{questionId, value}`, in the order given (replayed with `ResumeRun`) |
 | `scoringVersion` | `"v1"`: `quiz.ScoringVersion` when the session was created; the result is always computed with it |
-| `version` | number, for optimistic locking |
+| `version` | number, for optimistic locking: every answer is an `UpdateItem` with `attribute_exists(sessionId) AND version = :read` that sets the answers and `version + 1` (US-12) |
 | `expiresAt` | Unix seconds, created + 24 h (TTL attribute). Checked on every read, because TTL deletion can lag |
 
 The current question and whether the quiz is finished are **not stored**: they are recomputed from `answers` on every read, so they can never disagree with them (US-04, `internal/session`). Reads are strongly consistent; creation is a conditional put (`attribute_not_exists(sessionId)`).
+
+**Double submits (US-12, `session.Service.Answer`):** read the session, then
+- the same answer to an answered question → `Run.Repeat` returns the step that followed it the first time; nothing is written;
+- a different answer to an answered question → `409 answer_conflict`;
+- otherwise `Run.Submit`, and a conditional update on the `version` that was read. If another request wrote in between, the update fails, and the whole thing starts again from a fresh read, where that request's answer is now visible: a repeat or a conflict. A few attempts at most, then a `500`. So the quiz never moves twice, whatever the timing.
 
 No personal data and no IP addresses are stored.
 

@@ -58,7 +58,7 @@
 
 - [x] At least one question is shown **only** when a certain earlier answer was given
   (e.g. *"How many hard sessions per week?"* only if the user trains at all; *"What wakes you up at night?"* only if their sleep quality is poor) — *built: intensity and recovery questions only if the user trains; rest days only at 4+ sessions a week*
-- [x] Users who don't trigger the branch never see that question — *domain contract (`Run.Step`/`Submit`); the M3 handler only exposes it*
+- [x] Users who don't trigger the branch never see that question — *domain contract (`Run.Step`/`Submit`); `POST /sessions/{id}/answers` and `GET /sessions/{id}` only expose it*
 - [x] The total stays within 8–12 on every path — *8 to 11 today; the progress total never grows during a run*
 
 *Ref: "Vsaj eno vprašanje je odvisno od prejšnjega odgovora"*
@@ -95,14 +95,14 @@
 
 - [x] The score is an integer from 0 to 100 — *`Score.Total`, the weighted average of the area scores (US-07), half-up integer rounding*
 - [x] It comes with a short label (e.g. *Needs attention / Fair / Good*) — *`Score.Label`: a stable code from `LabelFor(total)`: 0–49 `needs_attention`, 50–74 `fair`, 75–100 `good`; the frontend (M5) shows its own text for each code*
-- [x] It is calculated on the server, not in the browser — *only `Run.Score` in Go computes it, from the stored answers, once the run is finished; `Step` carries nothing to compute it from. M3's `GET /result` must return it as is, and M5 must display it without computing anything*
+- [x] It is calculated on the server, not in the browser — *only `Run.Score` in Go computes it, from the stored answers, once the run is finished; `Step` carries nothing to compute it from. `GET /sessions/{id}/result` returns it as is (US-12); M5 must display it without computing anything*
 
 *Ref: "oceno od 0 do 100"*
 
 ### US-07 — Scores per area
 > As a **quiz taker**, I want a score for each area, so that I know what to work on.
 
-- [x] A separate 0–100 score for **sleep, training, wellbeing and stress** — *`Run.Score`: one integer per area, in a fixed order, against the maximum of the path the user took; domain contract, M3's `GET /result` only exposes it*
+- [x] A separate 0–100 score for **sleep, training, wellbeing and stress** — *`Run.Score`: one integer per area, in a fixed order, against the maximum of the path the user took; domain contract, `GET /sessions/{id}/result` only exposes it*
 - [ ] Shown visually (bars or similar) — *server side done: `areas[{area, score}]` with 0–100 integers usable as bar lengths; needs the frontend (M5)*
 - [x] The overall score follows from the area scores by a documented formula (e.g. a weighted average) — *equal-weight average of the rounded area scores, rounded half up; documented on `quiz.Score` and in [mvp-plan.md](mvp-plan.md#quiz-content-to-design-first)*
 
@@ -150,10 +150,10 @@
 ### US-11 — Validate answers
 > As the **developer**, I want every answer checked on the server, so that invalid input never corrupts a session.
 
-- [x] It rejects answers to a question that isn't the current one — *`409 not_current_question`; domain contract (`api.SubmitAnswer`), the M3 handler only exposes it*
+- [x] It rejects answers to a question that isn't the current one — *`409 not_current_question`; domain contract (`api.SubmitAnswer`), also over HTTP (`TestUS11_RejectionsOverHTTP`). An already answered question is US-12's: the same answer is a repeat, another one `409 answer_conflict`*
 - [x] It rejects option values that don't exist, and malformed JSON — *`400 invalid_option` / `400 invalid_request` (`api.DecodeAnswer` is strict: exactly `questionId` and `value`, both non-empty strings, at most 1 KiB)*
 - [x] It rejects answers to a finished session — *`409 quiz_finished`*
-- [x] Each rejection returns a clear `4xx` error with a short message; the session stays unchanged — *body `{"error":{"code","message"}}` with a fixed message that never echoes input; M3 must also check the stored session is unchanged*
+- [x] Each rejection returns a clear `4xx` error with a short message; the session stays unchanged — *body `{"error":{"code","message"}}` with a fixed message that never echoes input; over HTTP the stored session is checked unchanged after every rejection*
 - [ ] The frontend shows a friendly message and lets the user retry — *server side done: stable error codes, and the right answer is accepted after any refusal; needs the frontend (M5)*
 
 *Ref: "preverjanje odgovorov", "neveljaven vnos"*
@@ -161,10 +161,10 @@
 ### US-12 — Handle a double-submitted answer
 > As a **quiz taker**, I want a double-click or a network retry not to break my quiz.
 
-- [ ] Sending the **same answer to the same question twice** returns the same response and doesn't advance the quiz twice
-- [ ] Sending a **different** answer to an already-answered question returns `409 Conflict`
-- [ ] It is implemented with a DynamoDB conditional write (or a version number), so it is safe under concurrent requests
-- [ ] The frontend disables the button while a request is in flight
+- [x] Sending the **same answer to the same question twice** returns the same response and doesn't advance the quiz twice — *`POST /sessions/{id}/answers` with an answer already stored returns, byte for byte, the response it got the first time (`Run.Repeat` replays the answers up to it) and writes nothing; checked at every point of every path, including late retries of earlier answers*
+- [x] Sending a **different** answer to an already-answered question returns `409 Conflict` — *`409 answer_conflict`, the first answer stands and the session is unchanged; a value that is no option at all stays `400 invalid_option`*
+- [x] It is implemented with a DynamoDB conditional write (or a version number), so it is safe under concurrent requests — *every answer is an `UpdateItem` conditional on `attribute_exists(sessionId) AND version = :read`; a lost race re-reads and becomes a repeat or a conflict. The `session.Store` contract checks concurrent identical and different answers on the memory store, the fake and DynamoDB Local*
+- [ ] The frontend disables the button while a request is in flight — *frontend (M5); the server is already safe if a second request gets through*
 
 *Ref: "dvojno poslan odgovor"*
 
@@ -172,8 +172,8 @@
 > As the **developer**, I want scoring to be deterministic, so that results are reproducible and testable.
 
 - [x] The same answers always give the same scores and suggestions (no randomness, no dependence on time) — *a test also checks the domain code's imports, and that it never ranges over a map or starts a goroutine*
-- [x] The result is computed from the stored answers and can be recomputed at any time — *`Run.Result` from answers replayed with `ResumeRun`; M3 stores the answers in order and recomputes on every `GET /result`*
-- [x] The session stores a `scoringVersion`, so later rule changes don't silently change old results — *`POST /sessions` stores `quiz.ScoringVersion` (`v1`) in the session (US-04); `Run.Result(version)` refuses other versions (`410 result_unavailable`), and golden files freeze v1's rules and results. US-12's `GET /result` must pass the stored version, never the current constant*
+- [x] The result is computed from the stored answers and can be recomputed at any time — *`Run.Result` from answers replayed with `ResumeRun`; `POST /answers` stores the answers in order and `GET /result` recomputes on every request (US-12)*
+- [x] The session stores a `scoringVersion`, so later rule changes don't silently change old results — *`POST /sessions` stores `quiz.ScoringVersion` (`v1`) in the session (US-04); `Run.Result(version)` refuses other versions (`410 result_unavailable`), and golden files freeze v1's rules and results. `GET /sessions/{id}/result` passes the stored version, never the current constant (`TestResultUsesStoredScoringVersion`)*
 
 *Ref: "ponovljiv izračun"*
 
@@ -198,7 +198,7 @@
 
 - [x] Table-driven Go tests for scoring: best case, worst case, mixed case and boundary values (0 / 100) — *`TestUS15_ScoringCases`: hand-worked cases on the real bank; 0 and 100 only for all-worst / all-best answers*
 - [x] Tests for branching: the follow-up question appears or doesn't, and the question count stays within 8–12 on **every** path — *`TestUS15_Branching` pins the question sequence of every path (`us15Paths`)*
-- [x] Tests for validation and idempotency (an invalid answer, a duplicate answer, a conflicting answer) — *domain contract at every step of every path: refused, run unchanged, stored answer kept. M3 (US-12) adds the storage tests: identical repeat → same response, conflict → 409, concurrent answers against DynamoDB Local*
+- [x] Tests for validation and idempotency (an invalid answer, a duplicate answer, a conflicting answer) — *domain contract at every step of every path: refused, run unchanged, stored answer kept. US-12 adds the storage tests: identical repeat → same response, conflict → 409, concurrent answers in the store contract, which also runs against DynamoDB Local*
 - [x] `go test ./...` passes
 
 *Ref: "Testi: vsaj za točkovanje in razvejanje vprašanj"*

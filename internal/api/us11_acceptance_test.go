@@ -15,12 +15,13 @@ import (
 // test per acceptance criterion, run against the real question bank on every
 // path through it.
 //
-// There is no HTTP handler yet (M3). These tests pin the contract the handler
-// will expose: SubmitAnswer takes the raw request body, and a refusal is an
-// *Error whose Status is the HTTP status and whose ErrorBody is the JSON
-// response. The M3 handler tests must check the same criteria over HTTP,
-// including that a refused answer leaves the stored session unchanged, and
-// M5 must check the frontend criterion.
+// Most tests pin the contract at the run level: SubmitAnswer takes the raw
+// request body, and a refusal is an *Error whose Status is the HTTP status
+// and whose ErrorBody is the JSON response. TestUS11_RejectionsOverHTTP
+// checks the same refusals through POST /sessions/{id}/answers (US-12),
+// against the stored session. Over HTTP, an already answered question is
+// US-12's business: its stored value is an idempotent repeat (200), any other
+// value 409 answer_conflict. M5 must check the frontend criterion.
 
 // walk calls visit at every point of every distinct path through bank: before
 // each answer (done=false) and at the end (done=true). Only the answers to
@@ -288,5 +289,52 @@ func TestUS11_StableCodesForFrontend(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, pinned) {
 		t.Errorf("error codes = %v, want %v", got, pinned)
+	}
+}
+
+// The rejections through POST /sessions/{id}/answers, at every point of every
+// path: each is the documented 4xx, and the stored session is unchanged.
+func TestUS11_RejectionsOverHTTP(t *testing.T) {
+	bank := quiz.DefaultBank()
+	s := newServer(t)
+	walk(t, bank, func(t *testing.T, answers []quiz.Answer, done bool) {
+		id := s.seed(t, answers)
+		before := s.stored(t, id)
+		check := func(body string, status int, code string) {
+			t.Helper()
+			w := s.do(t, http.MethodPost, "/sessions/"+id+"/answers", body)
+			if w.Code != status || errorCode(t, w) != code {
+				t.Fatalf("%s: %s → %d %s, want %d %s", where(answers), body, w.Code, w.Body, status, code)
+			}
+		}
+		answered := make(map[string]bool)
+		for _, a := range answers {
+			answered[a.QuestionID] = true
+		}
+		cur, _ := resume(t, bank, answers).Current()
+		for _, q := range bank.Questions() {
+			switch {
+			case answered[q.ID]:
+				continue // US-12
+			case done:
+				check(answerBody(q.ID, q.Options[0].Value), http.StatusConflict, CodeQuizFinished)
+			case q.ID != cur.ID:
+				check(answerBody(q.ID, q.Options[0].Value), http.StatusConflict, CodeNotCurrentQuestion)
+			default:
+				check(answerBody(q.ID, "no_such_option"), http.StatusBadRequest, CodeInvalidOption)
+			}
+		}
+		unknownCode := CodeNotCurrentQuestion
+		if done {
+			unknownCode = CodeQuizFinished
+		}
+		check(answerBody("unknown_question", "1"), http.StatusConflict, unknownCode)
+		check(`{"questionId":"x"}`, http.StatusBadRequest, CodeInvalidRequest)
+		if after := s.stored(t, id); !reflect.DeepEqual(after, before) {
+			t.Fatalf("%s: a rejection changed the session: %+v → %+v", where(answers), before, after)
+		}
+	})
+	if s.logs.Len() != 0 {
+		t.Errorf("client errors were logged: %s", s.logs.String())
 	}
 }

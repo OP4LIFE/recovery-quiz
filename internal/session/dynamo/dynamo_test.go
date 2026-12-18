@@ -74,6 +74,54 @@ func (f *fakeAPI) GetItem(_ context.Context, in *dynamodb.GetItemInput, _ ...fun
 	return &dynamodb.GetItemOutput{Item: f.items[id]}, nil
 }
 
+// UpdateItem applies exactly the conditional update Store.Update sends, and
+// fails the test if the request is shaped any other way: in particular, an
+// update without the version and existence condition would let two
+// concurrent answers both win, or recreate an expired session.
+func (f *fakeAPI) UpdateItem(_ context.Context, in *dynamodb.UpdateItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.UpdateItemOutput, error) {
+	if aws.ToString(in.TableName) != testTable {
+		f.t.Errorf("UpdateItem table %q", aws.ToString(in.TableName))
+	}
+	wantNames := map[string]string{"#id": attrID, "#a": attrAnswers, "#v": attrVersion}
+	if aws.ToString(in.UpdateExpression) != "SET #a = :a, #v = :next" ||
+		aws.ToString(in.ConditionExpression) != "attribute_exists(#id) AND #v = :prev" ||
+		!reflect.DeepEqual(in.ExpressionAttributeNames, wantNames) || len(in.ExpressionAttributeValues) != 3 {
+		f.t.Fatalf("UpdateItem is not the conditional answer update: %q if %q, names %v",
+			aws.ToString(in.UpdateExpression), aws.ToString(in.ConditionExpression), in.ExpressionAttributeNames)
+	}
+	if len(in.Key) != 1 {
+		f.t.Errorf("UpdateItem key %v", in.Key)
+	}
+	id, err := str(in.Key, attrID)
+	if err != nil {
+		f.t.Fatalf("UpdateItem key: %v", err)
+	}
+	prev, err := num(in.ExpressionAttributeValues, ":prev")
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if _, err := num(in.ExpressionAttributeValues, ":next"); err != nil {
+		f.t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	item, ok := f.items[id]
+	if !ok {
+		return nil, &types.ConditionalCheckFailedException{Message: aws.String("The conditional request failed")}
+	}
+	if v, err := num(item, attrVersion); err != nil || v != prev {
+		return nil, &types.ConditionalCheckFailedException{Message: aws.String("The conditional request failed")}
+	}
+	updated := make(map[string]types.AttributeValue, len(item))
+	for k, v := range item {
+		updated[k] = v
+	}
+	updated[attrAnswers] = in.ExpressionAttributeValues[":a"]
+	updated[attrVersion] = in.ExpressionAttributeValues[":next"]
+	f.items[id] = updated
+	return &dynamodb.UpdateItemOutput{}, nil
+}
+
 func TestStoreContractFake(t *testing.T) {
 	storetest.Run(t, func(t *testing.T) session.Store { return New(newFake(t), testTable) })
 }
@@ -174,12 +222,17 @@ func (e erroringAPI) PutItem(context.Context, *dynamodb.PutItemInput, ...func(*d
 	return nil, e.err
 }
 
+func (e erroringAPI) UpdateItem(context.Context, *dynamodb.UpdateItemInput, ...func(*dynamodb.Options)) (*dynamodb.UpdateItemOutput, error) {
+	return nil, e.err
+}
+
 func (e erroringAPI) GetItem(context.Context, *dynamodb.GetItemInput, ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
 	return nil, e.err
 }
 
 // Errors other than a failed condition pass through, and never as ErrExists
-// or ErrNotFound: a throttled read must not tell the client to start over.
+// or ErrNotFound (or ErrConflict, which would be retried as if another
+// request had won): a throttled read must not tell the client to start over.
 func TestStoreErrors(t *testing.T) {
 	cause := &types.ProvisionedThroughputExceededException{Message: aws.String("slow down")}
 	st := New(erroringAPI{cause}, testTable)
@@ -191,6 +244,11 @@ func TestStoreErrors(t *testing.T) {
 	_, err = st.Get(ctx, "x")
 	if !errors.As(err, new(*types.ProvisionedThroughputExceededException)) || errors.Is(err, session.ErrNotFound) {
 		t.Errorf("Get error = %v", err)
+	}
+	err = st.Update(ctx, "x", 1, nil)
+	if !errors.As(err, new(*types.ProvisionedThroughputExceededException)) ||
+		errors.Is(err, session.ErrConflict) || errors.Is(err, session.ErrNotFound) {
+		t.Errorf("Update error = %v", err)
 	}
 }
 

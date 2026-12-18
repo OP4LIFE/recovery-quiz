@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"sync"
+
+	"recoveryquiz/internal/quiz"
 )
 
 // MemoryStore is a Store in memory, for tests and local experiments. It
@@ -44,6 +46,23 @@ func (m *MemoryStore) Get(ctx context.Context, id string) (Session, error) {
 		return Session{}, ErrNotFound
 	}
 	return clone(s), nil
+}
+
+// Update implements Store.
+func (m *MemoryStore) Update(ctx context.Context, id string, version int64, answers []quiz.Answer) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[id]
+	if !ok || s.Version != version {
+		return ErrConflict
+	}
+	s.Answers = slices.Clone(answers)
+	s.Version = version + 1
+	m.sessions[id] = s
+	return nil
 }
 
 // Len returns how many sessions are stored, expired ones included.
