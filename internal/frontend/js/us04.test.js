@@ -40,8 +40,8 @@ function browser() {
   };
 }
 
-// answer posts the first option of the current question, as a click on it
-// will (the question loop is not wired to the page yet).
+// answer posts the first option of the current question straight to the API,
+// from another "tab": the page under test only ever loads.
 async function answer(state) {
   const q = state.question;
   const res = await fetch(`${base}/sessions/${state.sessionId}/answers`, {

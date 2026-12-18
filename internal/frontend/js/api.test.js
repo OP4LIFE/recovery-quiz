@@ -159,3 +159,46 @@ test("contract: getResult before the quiz is finished is quiz_not_finished", { s
   const a = await api.startSession();
   await assert.rejects(api.getResult(a.sessionId), { status: 409, code: "quiz_not_finished" });
 });
+
+// The question loop: an answer is the question's ID and the chosen option's
+// value, as JSON, and nothing else.
+test("answer posts the question ID and value as JSON, and resolves to the next state", async () => {
+  const id = started.sessionId;
+  const next = { ...started, question: { ...started.question, id: "q2" }, progress: { answered: 1, total: 9 } };
+  const fetch = fakeFetch({ status: 200, body: next });
+  const got = await createApi(fetch, "http://127.0.0.1:1").answer(id, "q", "a");
+
+  assert.deepEqual(got, next);
+  const { url, init } = fetch.calls[0];
+  assert.equal(url, `http://127.0.0.1:1/sessions/${id}/answers`);
+  assert.equal(init.method, "POST");
+  assert.deepEqual(JSON.parse(init.body), { questionId: "q", value: "a" });
+  assert.deepEqual(Object.keys(init.headers).sort(), ["Accept", "Content-Type"]);
+  assert.equal(init.headers["Content-Type"], "application/json");
+  assert.equal(init.credentials, "omit");
+  assert.equal(init.cache, "no-store");
+});
+
+test("answer encodes the session ID and reports a rejected answer by its code", async () => {
+  const fetch = fakeFetch({ status: 409, body: { error: { code: "answer_conflict", message: "x" } } });
+  await assert.rejects(createApi(fetch).answer("../x", "q", "a"), { status: 409, code: "answer_conflict" });
+  assert.equal(fetch.calls[0].url, "/sessions/..%2Fx/answers");
+});
+
+test("contract: answer moves the session on, a repeat is safe and a different value conflicts", { skip: !base && "API_BASE not set" }, async () => {
+  const api = createApi(globalThis.fetch, base);
+  const a = await api.startSession();
+  const q = a.question;
+
+  const next = await api.answer(a.sessionId, q.id, q.options[0].value);
+  assert.equal(next.sessionId, a.sessionId);
+  assert.equal(next.progress.answered, 1);
+  assert.notEqual(next.question.id, q.id);
+  assert.deepEqual(await api.getSession(a.sessionId), next);
+
+  // US-12: the same answer again (a retry after a lost reply) gets the same
+  // reply; another value for it is a conflict.
+  assert.deepEqual(await api.answer(a.sessionId, q.id, q.options[0].value), next);
+  await assert.rejects(api.answer(a.sessionId, q.id, q.options[1].value), { status: 409, code: "answer_conflict" });
+  await assert.rejects(api.answer(a.sessionId, next.question.id, "no-such-value"), { status: 400, code: "invalid_option" });
+});

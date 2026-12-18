@@ -44,12 +44,16 @@
       <button id="resume-retry" class="primary" type="button" hidden>Try again</button>
     </section>
 
-    <!-- The first question, shown once the session exists. Answering is wired
-         up with the question loop (US-02). -->
+    <!-- One question per screen (US-02): progress, the question and one
+         button per option; a tap answers it. Errors keep the question, and
+         tapping again retries. -->
     <section id="question-screen" aria-labelledby="question-text" hidden>
+      <p id="question-notice" class="notice" role="status" hidden></p>
       <p id="progress" class="progress"></p>
-      <h2 id="question-text"></h2>
+      <progress id="progress-bar" class="progress-bar" aria-labelledby="progress"></progress>
+      <h2 id="question-text" tabindex="-1"></h2>
       <div id="options" class="options" role="group" aria-labelledby="question-text"></div>
+      <p id="question-error" class="error" role="alert" hidden></p>
     </section>
 
     <!-- The finished quiz. US-04 brings a finished session back here; the

@@ -47,7 +47,7 @@
 
 - [x] A full run has **8–12 questions** in total (branching included)
 - [x] All 4 areas are covered: **sleep, training, wellbeing, stress**
-- [ ] One question per screen, with a progress indicator (e.g. "4 / 10") — *progress is in `Run.Step` (US-10); needs the frontend (M5)*
+- [x] One question per screen, with a progress indicator (e.g. "4 / 10") — *progress is in `Run.Step` (US-10); the question screen shows the current question only, "Question n of total" and a progress bar, and a tap answers it (`internal/frontend/us02_acceptance_test.go`)*
 - [x] Answers are single choice or a scale (no free text), so they're quick and easy to validate
 - [x] A typical run takes 2–3 minutes
 
@@ -75,9 +75,9 @@
 ### US-05 — Mobile friendly
 > As a **quiz taker** on a phone, I want the quiz to fit my screen and be easy to tap.
 
-- [ ] Responsive layout, usable at a width of 360 px
-- [ ] Tap targets at least 44 px; no horizontal scrolling
-- [ ] Simple, readable design
+- [x] Responsive layout, usable at a width of 360 px — *mobile-first CSS (only `min-width` media queries, nothing fixed wider than a phone, zoom never disabled); a whole quiz is done with taps alone, and a headless browser walks whole quizzes in a 360 px viewport, every question of the bank included, with nothing outside the screen (`internal/frontend/us05_acceptance_test.go`)*
+- [x] Tap targets at least 44 px; no horizontal scrolling — *buttons are at least 3rem (48 px) tall and full width; every target measured at 360 px is at least 44 × 44 and no screen scrolls sideways; a double tap answers once*
+- [x] Simple, readable design — *one column, system fonts, body text 17 px with line height 1.5, no text under 14 px, text colours at WCAG AA contrast (4.5:1)*
 
 *Ref: "preprost dizajn, deluje na telefonu"*
 

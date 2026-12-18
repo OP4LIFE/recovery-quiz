@@ -66,7 +66,7 @@ func TestUS02_EveryRunCoversAllFourAreas(t *testing.T) {
 // AC: One question per screen, with a progress indicator (e.g. "4 / 10").
 func TestUS02_OneQuestionPerScreenWithProgress(t *testing.T) {
 	t.Skip("not testable in the domain: Run.Step gives one question with progress (US-10); " +
-		"showing it one per screen is the frontend's job (M5)")
+		"the frontend shows it one per screen: internal/frontend/us02_acceptance_test.go")
 }
 
 // AC: Answers are single choice or a scale (no free text).

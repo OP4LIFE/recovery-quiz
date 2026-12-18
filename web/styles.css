@@ -1,5 +1,7 @@
-/* Mobile first: one column, large tap targets; wider screens only get more
-   room (US-05 checks 360 px). */
+/* Mobile first (US-05): one column that fits a 360 px screen, tap targets
+   of at least 44 px (3rem = 48 px here), text of at least 16 px, nothing
+   wider than the screen; wider screens only get more room. Page zoom is
+   never disabled. */
 
 :root {
   --bg: #f6f7f9;
@@ -17,6 +19,12 @@
   box-sizing: border-box;
 }
 
+html {
+  /* Phones in landscape keep the font size; the user can still zoom. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -24,6 +32,8 @@ body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 1.0625rem;
   line-height: 1.5;
+  /* A long word or label wraps instead of widening the page. */
+  overflow-wrap: anywhere;
 }
 
 main {
@@ -81,6 +91,8 @@ h2 {
 button {
   font: inherit;
   cursor: pointer;
+  /* No double-tap zoom delay on a tap. */
+  touch-action: manipulation;
 }
 
 button:disabled {
@@ -160,12 +172,44 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+.progress-bar {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  margin: 0 0 1.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: #e4e7ec;
+  color: var(--accent);
+  overflow: hidden;
+  appearance: none;
+}
+
+.progress-bar::-webkit-progress-bar {
+  background: #e4e7ec;
+}
+
+.progress-bar::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.progress-bar::-moz-progress-bar {
+  background: var(--accent);
+}
+
+/* The heading takes focus on each new question (for keyboards and screen
+   readers); it is not a control, so no focus ring. */
+#question-text:focus {
+  outline: none;
+}
+
 .options {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.625rem;
 }
 
 .option {
+  width: 100%;
   min-height: 3rem;
   padding: 0.75rem 1rem;
   border: 1px solid #d0d5dd;
@@ -173,6 +217,22 @@ button:disabled {
   background: var(--card);
   color: var(--text);
   text-align: left;
+}
+
+.option:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: #f5f8ff;
+}
+
+.option:active:not(:disabled),
+.option.sending {
+  border-color: var(--accent);
+  background: #eef4ff;
+}
+
+.option.sending {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  opacity: 1;
 }
 
 @media (min-width: 40rem) {

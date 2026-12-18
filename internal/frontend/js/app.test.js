@@ -1,11 +1,11 @@
-// Tests for web/app.js: the start flow (US-01) and resuming a kept session
-// (US-04), without a DOM. Run by
+// Tests for web/app.js: the start flow (US-01), resuming a kept session
+// (US-04) and the question loop, without a DOM. Run by
 // TestJavaScript (node_test.go) with node --test.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ApiError, NETWORK_ERROR } from "../../../web/api.js";
-import { NOTICE_SESSION_EXPIRED, createApp, initialState } from "../../../web/app.js";
+import { NOTICE_QUIZ_MOVED_ON, NOTICE_SESSION_EXPIRED, createApp, initialState } from "../../../web/app.js";
 
 const started = {
   sessionId: "4f8b2c1e-1d2a-4c3b-9e8f-0a1b2c3d4e5f",
@@ -34,7 +34,7 @@ test("the app opens on the start screen, with nothing in flight", () => {
   const { app, renders } = setup(async () => started);
   app.show();
   assert.deepEqual(renders, [initialState()]);
-  assert.deepEqual(app.state, { screen: "start", busy: false, error: null, notice: null, session: null, result: null });
+  assert.deepEqual(app.state, { screen: "start", busy: false, error: null, notice: null, session: null, result: null, answering: null });
 });
 
 test("Start shows busy, creates a session and moves to its first question", async () => {
@@ -52,7 +52,7 @@ test("Start shows busy, creates a session and moves to its first question", asyn
   reply.resolve(started);
   await done;
   assert.equal(calls, 1);
-  assert.deepEqual(app.state, { screen: "question", busy: false, error: null, notice: null, session: started, result: null });
+  assert.deepEqual(app.state, { screen: "question", busy: false, error: null, notice: null, session: started, result: null, answering: null });
   assert.deepEqual(renders.at(-1), app.state, "every change is rendered");
 });
 
@@ -78,7 +78,7 @@ test("a failed Start stays on the start screen with the error code, and can be r
   const { app } = setup(() => replies.shift());
 
   await app.start();
-  assert.deepEqual(app.state, { screen: "start", busy: false, error: NETWORK_ERROR, notice: null, session: null, result: null });
+  assert.deepEqual(app.state, { screen: "start", busy: false, error: NETWORK_ERROR, notice: null, session: null, result: null, answering: null });
 
   await app.start();
   assert.equal(app.state.screen, "question");
@@ -121,7 +121,7 @@ const result = { total: 72, label: "fair", areas: [], suggestions: [], scoringVe
 function resumeSetup(api, sessions = memorySessions(keptId)) {
   const calls = [];
   const wrapped = {};
-  for (const name of ["startSession", "getSession", "getResult"]) {
+  for (const name of ["startSession", "getSession", "getResult", "answer"]) {
     wrapped[name] = (...args) => {
       calls.push([name, ...args]);
       if (!api[name]) {
@@ -258,4 +258,150 @@ test("Start does nothing while a kept session is loading", async () => {
     calls.map((c) => c[0]),
     ["getSession"],
   );
+});
+
+// --- The question loop: answer, next question, result --------------------
+
+const q1 = { id: "q1", kind: "single_choice", text: "Made-up first?", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] };
+const q2 = { id: "q2", kind: "scale", text: "Made-up second?", options: [{ value: "1", label: "1" }, { value: "2", label: "2" }] };
+const atQ1 = { sessionId: keptId, done: false, question: q1, progress: { answered: 0, total: 2 } };
+const atQ2 = { sessionId: keptId, done: false, question: q2, progress: { answered: 1, total: 2 } };
+const atEnd = { sessionId: keptId, done: true, progress: { answered: 2, total: 2 } };
+
+// loopSetup is an app on the question screen at state (resumed from it).
+async function loopSetup(api, at = atQ1) {
+  const s = resumeSetup({ getSession: async () => at, ...api });
+  await s.app.resume();
+  s.calls.length = 0;
+  return s;
+}
+
+test("answering sends the current question's ID and the value, then shows the next question", async () => {
+  const reply = deferred();
+  const { app, calls, renders } = await loopSetup({ answer: () => reply.promise });
+
+  const done = app.answer("b");
+  assert.equal(app.state.busy, true, "busy while the answer is in flight");
+  assert.equal(app.state.answering, "b", "the tapped option is known while it is sent");
+  assert.equal(app.state.session, atQ1, "the question stays until the server answers");
+
+  reply.resolve(atQ2);
+  await done;
+  assert.deepEqual(calls, [["answer", keptId, "q1", "b"]]);
+  assert.deepEqual(app.state, { ...initialState(), screen: "question", session: atQ2 });
+  assert.deepEqual(renders.at(-1), app.state);
+});
+
+test("the last answer loads the result and shows it", async () => {
+  const { app, calls } = await loopSetup({ answer: async () => atEnd, getResult: async () => result }, atQ2);
+  await app.answer("2");
+  assert.deepEqual(calls, [
+    ["answer", keptId, "q2", "2"],
+    ["getResult", keptId],
+  ]);
+  assert.deepEqual(app.state, { ...initialState(), screen: "result", session: atEnd, result });
+});
+
+test("taps while an answer is in flight send nothing", async () => {
+  const reply = deferred();
+  const { app, calls } = await loopSetup({ answer: () => reply.promise });
+  const first = app.answer("a");
+  await app.answer("a");
+  await app.answer("b");
+  reply.resolve(atQ2);
+  await first;
+  assert.equal(calls.length, 1, "one tap, one request");
+  assert.equal(app.state.session, atQ2, "and the quiz moved on once");
+});
+
+test("answer does nothing off the question screen", async () => {
+  const { app, calls } = resumeSetup({ startSession: async () => started }, memorySessions());
+  await app.answer("a"); // start screen
+  const done = resumeSetup({ getSession: async () => finished, getResult: async () => result });
+  await done.app.resume();
+  done.calls.length = 0;
+  await done.app.answer("a"); // result screen
+  assert.deepEqual(calls, []);
+  assert.deepEqual(done.calls, []);
+});
+
+test("a failed answer keeps the question with the error, and tapping again retries", async () => {
+  for (const err of [new ApiError(0, NETWORK_ERROR), new ApiError(500, "internal_error"), new ApiError(400, "invalid_option"), new Error("boom")]) {
+    const replies = [Promise.reject(err), Promise.resolve(atQ2)];
+    const { app, calls, sessions } = await loopSetup({ answer: () => replies.shift() });
+
+    await app.answer("a");
+    assert.deepEqual(app.state, { ...initialState(), screen: "question", session: atQ1, error: err.code || NETWORK_ERROR }, err.message);
+    assert.equal(sessions.id, keptId, `${err.message}: the session is kept`);
+
+    await app.answer("a");
+    assert.equal(app.state.session, atQ2, `${err.message}: the retry went through`);
+    assert.equal(app.state.error, null, `${err.message}: and cleared the error`);
+    assert.equal(calls.length, 2);
+  }
+});
+
+test("an expired session while answering starts over with the notice", async () => {
+  const gone = () => Promise.reject(new ApiError(404, "session_not_found"));
+  for (const api of [{ answer: gone }, { answer: async () => atEnd, getResult: gone }]) {
+    const { app, sessions } = await loopSetup(api);
+    await app.answer("a");
+    assert.equal(sessions.id, null);
+    assert.deepEqual(app.state, { ...initialState(), notice: NOTICE_SESSION_EXPIRED });
+  }
+});
+
+test("an answer the session is past reloads where the session is, with a notice", async () => {
+  for (const code of ["answer_conflict", "not_current_question", "quiz_finished"]) {
+    const { app, calls } = await loopSetup({
+      answer: () => Promise.reject(new ApiError(409, code)),
+      getSession: async () => atQ2,
+    });
+    await app.answer("b");
+    assert.deepEqual(
+      calls.map((c) => c[0]),
+      ["answer", "getSession"],
+      code,
+    );
+    assert.deepEqual(app.state, { ...initialState(), screen: "question", session: atQ2, notice: NOTICE_QUIZ_MOVED_ON }, code);
+
+    // The notice goes as soon as the next answer is sent.
+    const pending = app.answer("1");
+    assert.equal(app.state.notice, null, code);
+    await pending;
+  }
+
+  // Finished in another tab: the reload lands on the result.
+  let at = atQ2;
+  const { app } = await loopSetup({
+    answer: async () => {
+      throw new ApiError(409, "quiz_finished");
+    },
+    getSession: async () => at,
+    getResult: async () => result,
+  });
+  at = atEnd;
+  await app.answer("1");
+  assert.deepEqual(app.state, { ...initialState(), screen: "result", session: atEnd, result, notice: NOTICE_QUIZ_MOVED_ON });
+});
+
+test("a result that fails to load after the last answer offers Try again on the resume screen", async () => {
+  const results = [Promise.reject(new ApiError(0, NETWORK_ERROR)), Promise.resolve(result)];
+  let at = atQ2;
+  const { app, sessions } = await loopSetup({
+    answer: async () => {
+      at = atEnd;
+      return atEnd;
+    },
+    getSession: async () => at,
+    getResult: () => results.shift(),
+  });
+  // loopSetup resumed at atQ2 (at was atQ2 then).
+  await app.answer("1");
+  assert.equal(app.state.screen, "resume");
+  assert.equal(app.state.error, NETWORK_ERROR);
+  assert.equal(sessions.id, keptId, "the finished session is kept");
+
+  await app.resume(); // Try again
+  assert.deepEqual(app.state, { ...initialState(), screen: "result", session: atEnd, result });
 });

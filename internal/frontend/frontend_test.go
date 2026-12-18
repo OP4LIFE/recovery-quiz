@@ -23,11 +23,21 @@ type site struct {
 
 func newSite(t *testing.T) *site {
 	t.Helper()
+	return newSiteWith(t, nil)
+}
+
+// newSiteWith is newSite with its handler wrapped by wrap, if not nil.
+func newSiteWith(t *testing.T, wrap func(http.Handler) http.Handler) *site {
+	t.Helper()
 	store := session.NewMemoryStore()
 	svc := session.NewService(store, quiz.DefaultBank())
 	svc.Now = func() time.Time { return time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC) }
 	h := api.NewHandler(svc, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	srv := httptest.NewServer(Handler(webDir, h))
+	var handler http.Handler = Handler(webDir, h)
+	if wrap != nil {
+		handler = wrap(handler)
+	}
+	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	return &site{Server: srv, store: store}
 }

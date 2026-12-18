@@ -29,12 +29,18 @@ function sessionPath(id) {
 // createApi returns the API calls over fetchFn (window.fetch in the browser,
 // a fake in tests). base is prepended to every path: "" in the browser.
 export function createApi(fetchFn = globalThis.fetch.bind(globalThis), base = "") {
-  async function request(method, path) {
+  // request sends body, if given, as JSON.
+  async function request(method, path, body) {
+    const headers = { Accept: "application/json" };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
     let res;
     try {
       res = await fetchFn(base + path, {
         method,
-        headers: { Accept: "application/json" },
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
         // Responses are no-store already; never reuse a cached state.
         cache: "no-store",
         // There are no cookies or accounts: nothing identifies the user.
@@ -43,17 +49,17 @@ export function createApi(fetchFn = globalThis.fetch.bind(globalThis), base = ""
     } catch {
       throw new ApiError(0, NETWORK_ERROR);
     }
-    let body;
+    let reply;
     try {
-      body = await res.json();
+      reply = await res.json();
     } catch {
       throw new ApiError(res.status, NETWORK_ERROR);
     }
     if (!res.ok) {
-      const code = body && body.error && typeof body.error.code === "string" ? body.error.code : NETWORK_ERROR;
+      const code = reply && reply.error && typeof reply.error.code === "string" ? reply.error.code : NETWORK_ERROR;
       throw new ApiError(res.status, code);
     }
-    return body;
+    return reply;
   }
 
   return {
@@ -67,5 +73,10 @@ export function createApi(fetchFn = globalThis.fetch.bind(globalThis), base = ""
     // getResult reads a finished session's result: { total, label, areas,
     // suggestions, scoringVersion }.
     getResult: (id) => request("GET", sessionPath(id) + "/result"),
+    // answer answers a session's current question with one of its option
+    // values and resolves to the next state (the same shape as getSession).
+    // Sending the same answer again is safe (US-12): the server returns the
+    // same next state, so a retry after a lost reply never skips a question.
+    answer: (id, questionId, value) => request("POST", sessionPath(id) + "/answers", { questionId, value }),
   };
 }

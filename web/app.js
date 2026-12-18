@@ -2,13 +2,16 @@
 // Node. main.js renders the state; this file decides what it is.
 //
 // state:
-//   screen   "start" | "resume" | "question" | "result"
-//            ("resume": a kept session is being loaded, or failed to load)
-//   busy     a request is in flight (buttons are disabled meanwhile)
-//   error    an ApiError code from the last failed action, or null
-//   notice   NOTICE_SESSION_EXPIRED when a kept session is gone, or null
-//   session  the last session state from the server, or null
-//   result   the finished quiz's result from the server, or null
+//   screen    "start" | "resume" | "question" | "result"
+//             ("resume": a kept session is being loaded, or failed to load)
+//   busy      a request is in flight (buttons are disabled meanwhile)
+//   error     an ApiError code from the last failed action, or null
+//   notice    NOTICE_SESSION_EXPIRED when a kept session is gone (start
+//             screen), NOTICE_QUIZ_MOVED_ON when the quiz had moved on
+//             without this page (question screen), or null
+//   session   the last session state from the server, or null
+//   result    the finished quiz's result from the server, or null
+//   answering the option value being sent, or null
 
 import { NETWORK_ERROR, SESSION_NOT_FOUND } from "./api.js";
 import { noSessionStore } from "./storage.js";
@@ -17,8 +20,18 @@ import { noSessionStore } from "./storage.js";
 // quiz starts over (US-04).
 export const NOTICE_SESSION_EXPIRED = "session_expired";
 
+// NOTICE_QUIZ_MOVED_ON: an answer was refused because the session is no
+// longer at the question this page showed (answered in another tab, or a
+// lost reply followed by a different tap), so the page now shows where the
+// session really is.
+export const NOTICE_QUIZ_MOVED_ON = "quiz_moved_on";
+
+// OUT_OF_STEP lists the API's codes for an answer to a question the session
+// is no longer at. The answer is not stored; reloading the state fixes it.
+const OUT_OF_STEP = new Set(["not_current_question", "answer_conflict", "quiz_finished"]);
+
 export function initialState() {
-  return { screen: "start", busy: false, error: null, notice: null, session: null, result: null };
+  return { screen: "start", busy: false, error: null, notice: null, session: null, result: null, answering: null };
 }
 
 // createApp wires the state to an API (createApi), a render function, called
@@ -69,27 +82,82 @@ export function createApp({ api, render, sessions = noSessionStore }) {
     }
     set({ screen: "resume", busy: true, error: null });
     try {
-      const session = await api.getSession(id);
-      if (session.done) {
-        const result = await api.getResult(id);
-        set({ screen: "result", busy: false, session, result });
-      } else {
-        set({ screen: "question", busy: false, session });
-      }
+      await reach(await api.getSession(id), {});
     } catch (err) {
-      const code = errorCode(err);
-      if (code === SESSION_NOT_FOUND) {
-        sessions.clear();
-        set({ ...initialState(), notice: NOTICE_SESSION_EXPIRED });
+      fail(err, { screen: "resume" });
+    }
+  }
+
+  // answer sends the tapped option for the current question and shows what
+  // comes next: the next question, or the result after the last one. One tap
+  // is one request: taps while it is in flight do nothing.
+  //
+  // A failure keeps the question on screen with the error, and tapping an
+  // option again retries; the server takes the same answer twice safely
+  // (US-12). If the session has moved on without this page, the page shows
+  // where it really is, with a notice. If the result cannot be loaded after
+  // the last answer, the resume screen offers Try again, which loads it.
+  async function answer(value) {
+    const { screen, busy, session } = state;
+    if (busy || screen !== "question" || !session || !session.question) {
+      return;
+    }
+    set({ busy: true, error: null, notice: null, answering: value });
+    let next;
+    try {
+      next = await api.answer(session.sessionId, session.question.id, value);
+    } catch (err) {
+      if (OUT_OF_STEP.has(errorCode(err))) {
+        await resync(session.sessionId);
       } else {
-        set({ busy: false, error: code });
+        fail(err, {});
       }
+      return;
+    }
+    try {
+      await reach(next, {});
+    } catch (err) {
+      fail(err, { screen: "resume" });
+    }
+  }
+
+  // resync reloads the session after an answer that was out of step.
+  async function resync(id) {
+    try {
+      await reach(await api.getSession(id), { notice: NOTICE_QUIZ_MOVED_ON });
+    } catch (err) {
+      fail(err, {});
+    }
+  }
+
+  // reach shows a session state from the server: its question, or, once the
+  // quiz is done, its result (which it loads). patch is set along with it.
+  async function reach(session, patch) {
+    if (session.done) {
+      const result = await api.getResult(session.sessionId);
+      set({ ...patch, screen: "result", busy: false, answering: null, session, result });
+    } else {
+      set({ ...patch, screen: "question", busy: false, answering: null, session });
+    }
+  }
+
+  // fail records a failed request. An unknown or expired session is dropped
+  // and the quiz starts over with a notice (US-04); anything else keeps the
+  // session, shows the error and lets the user retry, with patch applied.
+  function fail(err, patch) {
+    const code = errorCode(err);
+    if (code === SESSION_NOT_FOUND) {
+      sessions.clear();
+      set({ ...initialState(), notice: NOTICE_SESSION_EXPIRED });
+    } else {
+      set({ ...patch, busy: false, answering: null, error: code });
     }
   }
 
   return {
     start,
     resume,
+    answer,
     get state() {
       return state;
     },
