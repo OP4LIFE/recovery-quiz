@@ -271,6 +271,26 @@ type layoutScreen struct {
 	Boxes       []layoutBox  `json:"boxes"`
 	Texts       []layoutText `json:"texts"`
 	Question    string       `json:"question"`
+	// Result is the result screen's details, on the result screen only.
+	Result *layoutResult `json:"result"`
+}
+
+// layoutResult is what the result screen shows below the total.
+type layoutResult struct {
+	Areas []struct {
+		Name  string `json:"name"`
+		Score string `json:"score"`
+		Bar   *struct {
+			Value  float64 `json:"value"`
+			Max    float64 `json:"max"`
+			Width  float64 `json:"width"`
+			Height float64 `json:"height"`
+		} `json:"bar"`
+	} `json:"areas"`
+	Suggestions []struct {
+		Text    string `json:"text"`
+		Because string `json:"because"`
+	} `json:"suggestions"`
 }
 
 type layoutBox struct {

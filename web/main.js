@@ -3,6 +3,7 @@
 
 import { createApi } from "./api.js";
 import { NOTICE_QUIZ_MOVED_ON, NOTICE_SESSION_EXPIRED, createApp } from "./app.js";
+import { resultView } from "./result.js";
 import { createSessionStore } from "./storage.js";
 
 const messages = {
@@ -15,12 +16,6 @@ const fallbackMessage = "Something went wrong. Please try again.";
 const notices = {
   [NOTICE_SESSION_EXPIRED]: "Your earlier quiz has expired, so you're starting a new one.",
   [NOTICE_QUIZ_MOVED_ON]: "Your quiz had moved on, maybe in another tab. Here is where it is now.",
-};
-
-const labels = {
-  needs_attention: "Needs attention",
-  fair: "Fair",
-  good: "Good",
 };
 
 const el = (id) => document.getElementById(id);
@@ -42,6 +37,8 @@ const questionError = el("question-error");
 const resultScreen = el("result-screen");
 const resultTotal = el("result-total");
 const resultLabel = el("result-label");
+const resultAreas = el("result-areas");
+const resultSuggestions = el("result-suggestions");
 
 function message(code) {
   return code ? messages[code] || fallbackMessage : "";
@@ -78,9 +75,63 @@ function render(state) {
     }
   }
   if (state.screen === "result" && state.result) {
-    resultTotal.textContent = String(state.result.total);
-    resultLabel.textContent = labels[state.result.label] || "";
+    renderResult(state.result);
   }
+}
+
+// shownResult is the result on the page, so re-renders don't rebuild it.
+let shownResult = null;
+
+function renderResult(result) {
+  if (result === shownResult) {
+    return;
+  }
+  shownResult = result;
+  const view = resultView(result);
+  resultTotal.textContent = view.total;
+  resultLabel.textContent = view.label;
+  // US-07: one bar per area, its length the server's score out of 100.
+  resultAreas.replaceChildren(
+    ...view.areas.map(({ area, name, score }) => {
+      const li = document.createElement("li");
+      li.className = "area";
+      const head = document.createElement("div");
+      head.className = "area-head";
+      const label = document.createElement("span");
+      label.id = `area-${area}`;
+      label.textContent = name;
+      const value = document.createElement("span");
+      value.className = "area-score";
+      value.textContent = String(score);
+      head.append(label, value);
+      const bar = document.createElement("meter");
+      bar.className = "area-bar";
+      bar.min = 0;
+      bar.max = 100;
+      bar.value = score;
+      bar.setAttribute("aria-labelledby", label.id);
+      li.append(head, bar);
+      return li;
+    }),
+  );
+  // US-08: each suggestion with the answers that led to it.
+  resultSuggestions.replaceChildren(
+    ...view.suggestions.map(({ text, because }) => {
+      const li = document.createElement("li");
+      li.className = "suggestion";
+      const p = document.createElement("p");
+      p.className = "suggestion-text";
+      p.textContent = text;
+      li.append(p);
+      if (because.length > 0) {
+        const why = document.createElement("p");
+        why.className = "because";
+        why.textContent = `Because you answered: ${because.map((t) => `“${t}”`).join(", ")}`;
+        li.append(why);
+      }
+      return li;
+    }),
+  );
 }
 
 // shownStep identifies the step whose question is on the page: its options

@@ -14,7 +14,7 @@ Planning documents: [docs/README.md](docs/README.md) (scope and personas), [docs
 
 **Live:** [https://d2agid1w5wqfvd.cloudfront.net](https://d2agid1w5wqfvd.cloudfront.net)
 
-The `recovery-quiz` stack in eu-north-1, deployed from this repository with `scripts/deploy.sh` (see [Deploy to AWS](#deploy-to-aws)). It is made for a phone: open it on one, or in a desktop browser's device toolbar at 360 px wide. A run takes 2–3 minutes and needs no account; the session behind it holds only the answers and is deleted after 24 hours. Until US-07 and US-08 are built, the result screen shows the total score and its label (the API already returns the area scores and suggestions, see [Unfinished parts](#unfinished-parts)).
+The `recovery-quiz` stack in eu-north-1, deployed from this repository with `scripts/deploy.sh` (see [Deploy to AWS](#deploy-to-aws)). It is made for a phone: open it on one, or in a desktop browser's device toolbar at 360 px wide. A run takes 2–3 minutes and needs no account; the session behind it holds only the answers and is deleted after 24 hours. The result screen shows the total and its label, a bar per area and 2–3 suggestions, each with the answers that led to it.
 
 After every redeploy, `scripts/smoke.sh <SiteUrl>` checks the stack, and the US-17 tests check that the demo still works and shows this commit:
 
@@ -207,7 +207,6 @@ This quiz deliberately collects no personal data: anonymous answers, deleted aft
 
 ## Unfinished parts
 
-- **The full results screen (US-07, US-08).** The API returns everything (`GET /sessions/{id}/result`: area scores and 2–3 suggestions with their reasons), but the result screen shows only the total and its label. The area bars (US-07) and the suggestion list with "because you answered…" (US-08) are still to build in `web/`.
 - **Later stories, out of the MVP:** going back to change an answer (US-18), sharing or saving a result (US-19), Slovenian and English (US-20; the API already sends codes, not texts, for labels and suggestion IDs) and rate limiting beyond the HTTP API's default throttle (US-21, e.g. AWS WAF rate-based rules).
 - **Not planned for the MVP:** a CI/CD pipeline (tests and `scripts/deploy.sh` run by hand), a custom domain, alarms and dashboards.
 

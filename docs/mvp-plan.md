@@ -141,7 +141,8 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 - Built (US-01): plain ES modules in `web/`, no build step or npm. `app.js` holds the state without the DOM, so Node's built-in test runner tests it (`internal/frontend/js`, run from `go test`); `go run ./cmd/dev` serves frontend and API on one origin, as CloudFront does.
 - Built (US-04, ahead of the question loop and results screen): `web/storage.js` keeps only the session ID in `localStorage`; on load `app.resume()` shows the server's current question or the result (total and label only, until US-06–08), and an unknown or expired session returns to the start screen with a notice. Its acceptance tests run page loads in Node against the Go API (`js/us04.test.js`).
 - Built (US-09): the disclaimer is static text in `index.html`, the last element of the start and result screens (scripts never touch it, so the result details from US-06–08 go above it). The privacy criterion is pinned by tests: no client details (IP, user agent, cookies, referrer) are read, stored or logged by the API.
-- Built (US-05, with the question loop): a tap on an option is `app.answer(value)`: `POST /answers`, then the next question or, after the last one, the result. Options are disabled while a request is in flight; a failure keeps the question with the error and a tap retries (the server takes the same answer twice, US-12); an answer the session is already past (`answer_conflict`, `not_current_question`, `quiz_finished`, e.g. from another tab) reloads the state with a notice; a result that fails to load after the last answer lands on the resume screen's Try again. The layout is checked in a headless Chrome/Edge in a 360 px iframe (its window cannot be that narrow on Windows): every question of the bank, tap targets ≥ 44 px, no sideways scrolling, text ≥ 14 px. The full results screen (area bars, suggestions) is still to do.
+- Built (US-05, with the question loop): a tap on an option is `app.answer(value)`: `POST /answers`, then the next question or, after the last one, the result. Options are disabled while a request is in flight; a failure keeps the question with the error and a tap retries (the server takes the same answer twice, US-12); an answer the session is already past (`answer_conflict`, `not_current_question`, `quiz_finished`, e.g. from another tab) reloads the state with a notice; a result that fails to load after the last answer lands on the resume screen's Try again. The layout is checked in a headless Chrome/Edge in a 360 px iframe (its window cannot be that narrow on Windows): every question of the bank, tap targets ≥ 44 px, no sideways scrolling, text ≥ 14 px.
+- Built (results, US-06–US-08's frontend parts): the result screen shows `GET /result` as sent, below the total and label: one `<meter>` bar (0–100) per area with its score, then the 2–3 suggestions as a numbered list, each followed by "Because you answered: …" with its reasons. `web/result.js` (`resultView`) only names the codes and keeps the server's order, so Node tests it; it computes nothing. The browser walk in the US-05 layout test also reads the result screen, so the bars and suggestions are checked at 360 px (`internal/frontend/us07_acceptance_test.go`, `us08_acceptance_test.go`).
 
 **M6:** US-17 (clean repo) → US-16 → US-17 (demo)
 - Secret scan and `.gitignore` before the first public push.
@@ -164,8 +165,8 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 
 ## Definition of done (MVP)
 
-- [ ] Every MVP story's acceptance criteria are met
-- [ ] `go test ./...` passes
+- [x] Every MVP story's acceptance criteria are met — *every box of US-01..US-17 is ticked; only the Later stories (US-18..US-21) are open*
+- [x] `go test ./...` passes
 - [ ] Deployed with SAM from a clean checkout — *the M4 stack deploys with `scripts/deploy.sh` (US-14); re-check once the frontend is in*
 - [x] No secrets in the repo — *`internal/repocheck` (US-17) checks the files to commit and the whole history*
 - [ ] README complete; live link or video recorded

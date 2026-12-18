@@ -13,10 +13,10 @@ import (
 // scoredRuns (every path, with best, worst and mixed answers; see
 // us07_acceptance_test.go).
 //
-// The HTTP API and the frontend do not exist yet. These tests pin the domain
-// contract: M3's GET /sessions/{id}/result must return Run.Suggestions as is
-// (id, text, because[]), and M5 must show each suggestion with its "Because
-// you answered: ..." list without choosing or reordering anything itself.
+// These tests pin the domain contract: GET /sessions/{id}/result returns
+// Run.Suggestions as is (id, text, because[]), and the frontend shows each
+// suggestion with its "Because you answered: ..." list without choosing or
+// reordering anything itself (internal/frontend/us08_acceptance_test.go).
 
 // ruleByID looks up a rule of suggestionRules.
 func ruleByID(t *testing.T, id string) rule {

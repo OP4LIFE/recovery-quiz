@@ -12,9 +12,9 @@ import (
 // scoredRuns (every path, with best, worst and mixed answers; see
 // us07_acceptance_test.go).
 //
-// The HTTP API and the frontend do not exist yet. These tests pin the domain
-// contract: M3's GET /sessions/{id}/result must return Score's total and
-// label as is, and M5 must show them without computing anything itself.
+// These tests pin the domain contract: GET /sessions/{id}/result returns
+// Score's total and label as is, and the frontend shows them without
+// computing anything itself (internal/frontend/us06_acceptance_test.go).
 
 // AC: The score is an integer from 0 to 100.
 func TestUS06_ScoreIsIntegerFrom0To100(t *testing.T) {
@@ -126,7 +126,7 @@ func TestUS06_ScoreComesWithShortLabel(t *testing.T) {
 // to compute a score from (no points or areas; pinned field by field in
 // US-10's tests). The score exists only as Run.Score, computed in Go from the
 // stored answers, and only once the run is finished. M3 must return it from
-// GET /sessions/{id}/result; M5 must display that response as is.
+// GET /sessions/{id}/result; the frontend displays that response as is.
 func TestUS06_ScoreIsCalculatedOnTheServer(t *testing.T) {
 	// Nothing the client sees during the quiz holds a score or its inputs.
 	checkFields(t, reflect.TypeOf(Step{}), []string{"Done", "Progress", "Question"})

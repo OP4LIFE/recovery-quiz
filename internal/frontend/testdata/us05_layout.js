@@ -55,6 +55,26 @@ function measure(name) {
     boxes: all.map(box),
     texts: texts.map((e) => ({ what: describe(e), px: parseFloat(getComputedStyle(e).fontSize) })),
     question: $("question-screen").hidden ? "" : $("question-text").textContent,
+    result: $("result-screen").hidden ? null : measureResult(),
+  };
+}
+
+// measureResult reads the result's details as shown (US-07, US-08): each
+// area's name, score and bar, and each suggestion with its reasons.
+function measureResult() {
+  return {
+    areas: [...$("result-areas").children].map((li) => {
+      const bar = li.querySelector("meter");
+      return {
+        name: li.querySelector(".area-head span").textContent,
+        score: li.querySelector(".area-score").textContent,
+        bar: bar ? { value: bar.value, max: bar.max, width: bar.getBoundingClientRect().width, height: bar.getBoundingClientRect().height } : null,
+      };
+    }),
+    suggestions: [...$("result-suggestions").children].map((li) => ({
+      text: (li.querySelector(".suggestion-text") || li).textContent,
+      because: li.querySelector(".because") ? li.querySelector(".because").textContent : "",
+    })),
   };
 }
 
@@ -85,7 +105,7 @@ async function walk() {
     choose([...$("options").children]).click();
     await until(`the step after question ${n}`, () => !$("result-screen").hidden || ($("progress").textContent !== before && !$("options").children[0].disabled));
   }
-  await until("the result", () => $("result-total").textContent !== "");
+  await until("the result", () => $("result-total").textContent !== "" && $("result-areas").children.length > 0);
   screens.push(measure("result"));
   return { pick, screens };
 }

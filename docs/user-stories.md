@@ -94,8 +94,8 @@
 > As a **quiz taker**, I want one overall recovery score from 0 to 100, so that I can see at a glance where I stand.
 
 - [x] The score is an integer from 0 to 100 — *`Score.Total`, the weighted average of the area scores (US-07), half-up integer rounding*
-- [x] It comes with a short label (e.g. *Needs attention / Fair / Good*) — *`Score.Label`: a stable code from `LabelFor(total)`: 0–49 `needs_attention`, 50–74 `fair`, 75–100 `good`; the frontend (M5) shows its own text for each code*
-- [x] It is calculated on the server, not in the browser — *only `Run.Score` in Go computes it, from the stored answers, once the run is finished; `Step` carries nothing to compute it from. `GET /sessions/{id}/result` returns it as is (US-12); M5 must display it without computing anything*
+- [x] It comes with a short label (e.g. *Needs attention / Fair / Good*) — *`Score.Label`: a stable code from `LabelFor(total)`: 0–49 `needs_attention`, 50–74 `fair`, 75–100 `good`; the result screen shows its own text for each code (`web/result.js`)*
+- [x] It is calculated on the server, not in the browser — *only `Run.Score` in Go computes it, from the stored answers, once the run is finished; `Step` carries nothing to compute it from. `GET /sessions/{id}/result` returns it as is (US-12); the result screen shows it as sent, computing nothing (`internal/frontend/us06_acceptance_test.go`)*
 
 *Ref: "oceno od 0 do 100"*
 
@@ -103,7 +103,7 @@
 > As a **quiz taker**, I want a score for each area, so that I know what to work on.
 
 - [x] A separate 0–100 score for **sleep, training, wellbeing and stress** — *`Run.Score`: one integer per area, in a fixed order, against the maximum of the path the user took; domain contract, `GET /sessions/{id}/result` only exposes it*
-- [ ] Shown visually (bars or similar) — *server side done: `areas[{area, score}]` with 0–100 integers usable as bar lengths; needs the frontend (M5)*
+- [x] Shown visually (bars or similar) — *the result screen draws one `<meter>` bar (0–100) per area, named and in the server's order, with the score beside it; `areas[{area, score}]` from `GET /result` is shown as is (`web/result.js`). Checked in Node against the API and in a headless browser at 360 px (`internal/frontend/us07_acceptance_test.go`)*
 - [x] The overall score follows from the area scores by a documented formula (e.g. a weighted average) — *equal-weight average of the rounded area scores, rounded half up; documented on `quiz.Score` and in [mvp-plan.md](mvp-plan.md#quiz-content-to-design-first)*
 
 *Ref: "ocene po področjih"*

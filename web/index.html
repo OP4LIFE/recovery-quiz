@@ -56,13 +56,18 @@
       <p id="question-error" class="error" role="alert" hidden></p>
     </section>
 
-    <!-- The finished quiz. US-04 brings a finished session back here; the
-         area scores and suggestions are added with US-06–US-08, above the
-         disclaimer (US-09), which stays last. -->
+    <!-- The finished quiz. US-04 brings a finished session back here: the
+         total and its label (US-06), a bar per area (US-07) and 2–3
+         suggestions with the answers behind them (US-08), all as the server
+         sent them, above the disclaimer (US-09), which stays last. -->
     <section id="result-screen" aria-labelledby="result-title" hidden>
       <h2 id="result-title">Your recovery score</h2>
       <p class="score"><span id="result-total"></span><span class="out-of"> / 100</span></p>
       <p id="result-label" class="label"></p>
+      <h3 id="areas-title">By area</h3>
+      <ul id="result-areas" class="areas" aria-labelledby="areas-title"></ul>
+      <h3 id="suggestions-title">What to work on</h3>
+      <ol id="result-suggestions" class="suggestions" aria-labelledby="suggestions-title"></ol>
       <!-- US-09: the same disclaimer as on the start screen. -->
       <p id="result-disclaimer" class="disclaimer" role="note"><strong>Not medical advice.</strong>
         This quiz gives general tips on training and recovery habits. It does

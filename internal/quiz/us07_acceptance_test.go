@@ -16,9 +16,9 @@ import (
 // varies the other answers (best, worst and several mixes) on each path, so
 // the scores are checked over a wide spread of answers on every path.
 //
-// The HTTP API and the frontend do not exist yet. These tests pin the domain
-// contract: M3's GET /sessions/{id}/result must return Score as is, and M5
-// must draw one bar per area from it.
+// These tests pin the domain contract: GET /sessions/{id}/result returns
+// Score as is, and the frontend draws one bar per area from it
+// (internal/frontend/us07_acceptance_test.go).
 
 // chooser picks the answer to q, the i-th question of the run.
 type chooser struct {
@@ -213,7 +213,8 @@ func TestUS07_AreaScoreReflectsOnlyItsOwnAnswers(t *testing.T) {
 
 // AC: Shown visually (bars or similar).
 //
-// The bars are drawn by the frontend (M5). This pins what it gets: one entry
+// The bars are drawn by the frontend (internal/frontend/us07_acceptance_test.go).
+// This pins what it gets: one entry
 // per area, in a fixed order, with an integer 0-100 that can be used as a bar
 // length directly, and nothing about points or tags.
 func TestUS07_ScoresAreReadyToDrawAsBars(t *testing.T) {
