@@ -1,0 +1,130 @@
+# MVP Plan
+
+## Scope
+
+**In:** US-01 to US-17 (see [user-stories.md](user-stories.md)).
+**Out (Later):** US-18 to US-21: going back to earlier answers, sharing results, i18n, rate limiting.
+
+## Proposed stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Backend | Go on **AWS Lambda** (`provided.al2023`, arm64) | Required; fast cold starts, cheap |
+| API | **API Gateway HTTP API** | Simple, cheap, CORS built in |
+| Storage | **DynamoDB** (on-demand, TTL) | Serverless, no VPC or connection pool; conditional writes give idempotency; TTL deletes anonymous sessions automatically |
+| IaC | **AWS SAM** | Native support for Go Lambdas, one template, `sam local` for development |
+| Frontend | Static HTML/CSS/JS (or Vite) on **S3 + CloudFront** | Meets "any technology, simple"; nothing to run |
+| Tests | Go `testing`, table-driven | Built in, fast |
+
+## Architecture
+
+```
+Browser (mobile) ──HTTPS──> CloudFront ──> S3 (static frontend)
+       │
+       └──HTTPS──> API Gateway (HTTP API) ──> Lambda (Go) ──> DynamoDB
+                                                │  Sessions table, TTL = 24 h
+                                                └─ question bank + scoring rules compiled into the binary
+```
+
+## API (draft)
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/sessions` | Create an anonymous session → `{ sessionId, question, progress }` |
+| `GET` | `/sessions/{id}` | Current state, used on refresh → the current question **or** `done: true` |
+| `POST` | `/sessions/{id}/answers` | `{ questionId, value }` → the next question or `done: true` · idempotent per `questionId` |
+| `GET` | `/sessions/{id}/result` | `{ total, areas{}, suggestions[{ text, because[] }], scoringVersion }` |
+
+**Error rules:** `400` invalid input · `404` unknown or expired session · `409` conflicting answer, or the session is already finished.
+
+## Data model (one DynamoDB item per session)
+
+| Attribute | Example |
+|---|---|
+| `sessionId` (PK) | random UUID |
+| `answers` | map `questionId → value` |
+| `currentQuestionId` | `"sleep_quality"` |
+| `status` | `in_progress` / `done` |
+| `scoringVersion` | `"v1"` |
+| `version` | number, for optimistic locking |
+| `expiresAt` | Unix timestamp (TTL) |
+
+No personal data and no IP addresses are stored.
+
+## Quiz content (to design first)
+
+| Area | Base questions | Branch example |
+|---|---|---|
+| Sleep | hours, quality, screen use before bed | poor quality → *"What most often disrupts your sleep?"* |
+| Training | sessions/week, intensity, rest days | trains ≥ 4×/week → *"How many rest days do you take?"* |
+| Wellbeing | energy, muscle soreness | — |
+| Stress | stress level, time to unwind | — |
+
+Each answer option has **points (0–N)** and optional **tags** that trigger suggestions.
+Area score = sum of points ÷ maximum possible × 100. Total = weighted average of the area scores.
+Suggestion rules: `if tag(s) present → suggestion`, ranked by how weak the area is; 2–3 are picked and the answers that triggered each one are kept.
+
+## Build order (milestones)
+
+| # | Milestone | Stories | Done when |
+|---|---|---|---|
+| 1 | **Domain core in Go** (no AWS): question bank, branching, validation, scoring, suggestions | US-02, 03, 06–08, 10, 11, 13 | `go test ./...` is green; every path has 8–12 questions |
+| 2 | **Tests** for scoring and branching | US-15 | Table-driven tests cover the edge cases |
+| 3 | **Lambda handlers + DynamoDB** with conditional writes | US-04, 12 | Works with `sam local start-api`; duplicate and conflicting answers behave correctly |
+| 4 | **SAM template + deploy** | US-14 | `sam deploy` produces a working API |
+| 5 | **Frontend**: start screen, questions, results, disclaimer, resume | US-01, 04, 05, 09 | A full run works on a phone-sized screen |
+| 6 | **README + demo** | US-16, 17 | Architecture sketch, decisions, HIPAA notes, live link or video |
+
+### Story order within milestones
+
+**M1:** US-02 → 10 → 03 → 11 → 07 → 06 → 08 → 13
+- Write the question content first: the 8–12 limit and the maximum points depend on it.
+- Get a straight-line `Next()` working, then add branch conditions. The path-listing helper is reused in M2.
+- Validation comes before scoring: "current question" only exists once branching is done.
+- Scores go area → total → suggestions. Score each area against the maximum for the path the user took.
+- US-13 applies throughout (no map iteration order, `time` or `rand`), but `scoringVersion` and a golden test come last.
+
+**M2:** US-15 only. Branching → scoring → validation
+- Path tests first: run every path and check it has 8–12 questions and the branch shows only when triggered.
+- Scoring edge cases: best, worst, mixed, 0 / 100, and an area with no answered questions.
+- Domain validation errors last. Idempotency tests are added in M3, together with storage.
+
+**M3:** US-04 → US-12
+- US-04 backend first: `POST /sessions`, `GET /sessions/{id}`, and 404 when a session is unknown or expired. Check `expiresAt` on every read, because TTL deletion can lag.
+- Then US-12: `POST /answers` with a conditional write on `version`; a repeated identical answer → same response; a different answer → 409. Add `GET /result`.
+- Test duplicate and concurrent answers against DynamoDB Local.
+
+**M4:** US-14 only. API stack → frontend hosting → clean deploy
+- Lambda + HTTP API + DynamoDB (TTL) first, so the M3 code runs in AWS as early as possible.
+- Then S3 + CloudFront, CORS, and the API URL passed to the frontend at deploy time.
+- Finish with parameters only (no account IDs or keys) and a `sam deploy` from a clean checkout.
+
+**M5:** US-01 → question screen → results → US-04 → US-09 → US-05
+- Start screen and session creation, then the question loop: progress, errors with retry, button disabled while a request is in flight.
+- Results screen (total, area bars, suggestions), then resume from `localStorage` once there is a state to resume to.
+- The disclaimer goes on the start and results screens. Write the CSS mobile-first from the start; the final check at 360 px is US-05.
+
+**M6:** US-17 (clean repo) → US-16 → US-17 (demo)
+- Secret scan and `.gitignore` before the first public push.
+- README: how to run and deploy, the diagram, decisions (DynamoDB, HIPAA), unfinished parts.
+- Live link or video last, so it shows the final version.
+
+## README notes to prepare
+
+**Why DynamoDB:** serverless with nothing to manage; pay per request; conditional writes make idempotency easy; TTL cleans up anonymous data; the access pattern is simple (lookup by `sessionId`).
+
+**What would change for real health data (HIPAA):**
+- Sign a **BAA** with AWS; use only HIPAA-eligible services
+- Encrypt with **KMS customer-managed keys**; TLS everywhere
+- **CloudTrail** + access logging, with an audit trail of who accessed what
+- Least-privilege IAM; private networking (VPC endpoints) where it applies
+- Authentication and consent; a data-retention and deletion policy; backups (PITR)
+- Keep PHI out of logs; data minimization; regular risk assessments
+
+## Definition of done (MVP)
+
+- [ ] Every MVP story's acceptance criteria are met
+- [ ] `go test ./...` passes
+- [ ] Deployed with SAM from a clean checkout
+- [ ] No secrets in the repo
+- [ ] README complete; live link or video recorded

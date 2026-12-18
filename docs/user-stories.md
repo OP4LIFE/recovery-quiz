@@ -1,0 +1,222 @@
+# User Stories
+
+**Priority:** `MVP` = must have for submission · `Later` = after MVP
+**Ref** = the requirement in the PDF this story comes from.
+
+## Summary
+
+| ID | Epic | Story | Priority |
+|---|---|---|---|
+| US-01 | Quiz | Start the quiz without registering | MVP |
+| US-02 | Quiz | Answer 8–12 questions on sleep, training, wellbeing and stress | MVP |
+| US-03 | Quiz | Get a follow-up question that depends on my earlier answer | MVP |
+| US-04 | Quiz | Continue where I left off after refreshing the page | MVP |
+| US-05 | Quiz | Use the quiz comfortably on my phone | MVP |
+| US-06 | Results | See an overall score from 0 to 100 | MVP |
+| US-07 | Results | See a score for each area | MVP |
+| US-08 | Results | Get 2–3 suggestions and see which answers led to each | MVP |
+| US-09 | Safety | See that the quiz does not replace medical advice | MVP |
+| US-10 | System | The server chooses the next question | MVP |
+| US-11 | System | The server rejects invalid answers | MVP |
+| US-12 | System | A double-submitted answer is handled safely | MVP |
+| US-13 | System | The same answers always give the same result | MVP |
+| US-14 | Dev | Deploy everything with infrastructure as code | MVP |
+| US-15 | Dev | Automated tests for scoring and branching | MVP |
+| US-16 | Reviewer | A README that explains how to run it and why it was built this way | MVP |
+| US-17 | Reviewer | A working demo, with no secrets in the repo | MVP |
+| US-18 | Quiz | Go back and change an earlier answer | Later |
+| US-19 | Results | Share or save my result | Later |
+| US-20 | Quiz | Use the quiz in Slovenian or English | Later |
+| US-21 | System | Protect the API against abuse (rate limiting) | Later |
+
+---
+
+## Epic: Quiz
+
+### US-01 — Start without registration
+> As a **quiz taker**, I want to start the quiz right away, without an account, so that I can get feedback in a few minutes.
+
+- [ ] The landing page shows a short intro, the time estimate (2–3 min) and a **Start** button
+- [ ] No login, email, name, age or any other personal data is asked for
+- [ ] Clicking Start creates an anonymous session on the server
+
+*Ref: "Uporabnik brez registracije…", "naj ne zbira osebnih podatkov"*
+
+### US-02 — Answer the questions
+> As a **quiz taker**, I want to answer short questions about my sleep, training, wellbeing and stress, so that the analysis reflects my habits.
+
+- [ ] A full run has **8–12 questions** in total (branching included)
+- [ ] All 4 areas are covered: **sleep, training, wellbeing, stress**
+- [ ] One question per screen, with a progress indicator (e.g. "4 / 10")
+- [ ] Answers are single choice or a scale (no free text), so they're quick and easy to validate
+- [ ] A typical run takes 2–3 minutes
+
+*Ref: "8–12 vprašanj o spanju, treningu, počutju in stresu"*
+
+### US-03 — Branching question
+> As a **quiz taker**, I want follow-up questions that fit my earlier answers, so that the quiz feels personal and stays relevant.
+
+- [ ] At least one question is shown **only** when a certain earlier answer was given
+  (e.g. *"How many hard sessions per week?"* only if the user trains at all; *"What wakes you up at night?"* only if their sleep quality is poor)
+- [ ] Users who don't trigger the branch never see that question
+- [ ] The total stays within 8–12 on every path
+
+*Ref: "Vsaj eno vprašanje je odvisno od prejšnjega odgovora"*
+
+### US-04 — Survive a page refresh
+> As a **quiz taker**, I want to continue where I left off after refreshing or briefly closing the page, so that I don't lose my progress.
+
+- [ ] The session ID is kept in `localStorage`
+- [ ] On load, the frontend asks the server for the session state and shows the current question (or the result if the quiz is finished)
+- [ ] An expired or unknown session starts a new quiz cleanly, with a short notice
+
+*Ref: "kviz prenese osvežitev strani"*
+
+### US-05 — Mobile friendly
+> As a **quiz taker** on a phone, I want the quiz to fit my screen and be easy to tap.
+
+- [ ] Responsive layout, usable at a width of 360 px
+- [ ] Tap targets at least 44 px; no horizontal scrolling
+- [ ] Simple, readable design
+
+*Ref: "preprost dizajn, deluje na telefonu"*
+
+### US-18 — Go back and change an answer · *Later*
+> As a **quiz taker**, I want to go back and change an answer, so that I can fix mistakes.
+
+- [ ] Changing an answer re-evaluates the branching and drops answers to questions that no longer apply
+
+---
+
+## Epic: Results
+
+### US-06 — Overall score
+> As a **quiz taker**, I want one overall recovery score from 0 to 100, so that I can see at a glance where I stand.
+
+- [ ] The score is an integer from 0 to 100
+- [ ] It comes with a short label (e.g. *Needs attention / Fair / Good*)
+- [ ] It is calculated on the server, not in the browser
+
+*Ref: "oceno od 0 do 100"*
+
+### US-07 — Scores per area
+> As a **quiz taker**, I want a score for each area, so that I know what to work on.
+
+- [ ] A separate 0–100 score for **sleep, training, wellbeing and stress**
+- [ ] Shown visually (bars or similar)
+- [ ] The overall score follows from the area scores by a documented formula (e.g. a weighted average)
+
+*Ref: "ocene po področjih"*
+
+### US-08 — Explained suggestions
+> As a **quiz taker**, I want 2–3 practical suggestions, each showing which of my answers led to it, so that I understand and trust them.
+
+- [ ] Each result has **2–3** suggestions (never fewer than 2, never more than 3)
+- [ ] Each suggestion lists the answers that triggered it, e.g. *"Because you answered: 'Sleep: under 6 hours', 'Screen use before bed: daily'"*
+- [ ] Suggestions are chosen by clear rules (the weakest areas and specific answers first)
+- [ ] Suggestions cover **general habits only**: no diagnoses, medication, supplements or doses
+
+*Ref: "2–3 predloge… kateri odgovori so privedli do njega", "brez diagnoz, zdravil, dodatkov in odmerkov"*
+
+### US-19 — Share or save the result · *Later*
+> As a **quiz taker**, I want to save or share my result.
+
+---
+
+## Epic: Safety & privacy
+
+### US-09 — Medical disclaimer
+> As a **quiz taker**, I want to be told clearly that this is not medical advice, so that I use the results appropriately.
+
+- [ ] The disclaimer is visible on the start page **and** on the results page
+- [ ] The text says the app does not replace a doctor's advice
+- [ ] The app stores only anonymous answers, with a session ID and an expiry (TTL); no IP addresses or user identifiers in stored data
+
+*Ref: "ne nadomešča zdravniškega nasveta", "naj ne zbira osebnih podatkov"*
+
+---
+
+## Epic: System (backend behaviour)
+
+### US-10 — The server chooses the questions
+> As the **developer**, I want the server to decide the next question, so that the branching logic can't be bypassed or tampered with.
+
+- [ ] The API returns one question at a time
+- [ ] The client cannot ask for an arbitrary question or skip ahead
+- [ ] The question bank and branching rules live only in the Go backend
+
+*Ref: "Logika na strežniku: izbira vprašanj"*
+
+### US-11 — Validate answers
+> As the **developer**, I want every answer checked on the server, so that invalid input never corrupts a session.
+
+- [ ] It rejects answers to a question that isn't the current one
+- [ ] It rejects option values that don't exist, and malformed JSON
+- [ ] It rejects answers to a finished session
+- [ ] Each rejection returns a clear `4xx` error with a short message; the session stays unchanged
+- [ ] The frontend shows a friendly message and lets the user retry
+
+*Ref: "preverjanje odgovorov", "neveljaven vnos"*
+
+### US-12 — Handle a double-submitted answer
+> As a **quiz taker**, I want a double-click or a network retry not to break my quiz.
+
+- [ ] Sending the **same answer to the same question twice** returns the same response and doesn't advance the quiz twice
+- [ ] Sending a **different** answer to an already-answered question returns `409 Conflict`
+- [ ] It is implemented with a DynamoDB conditional write (or a version number), so it is safe under concurrent requests
+- [ ] The frontend disables the button while a request is in flight
+
+*Ref: "dvojno poslan odgovor"*
+
+### US-13 — Repeatable calculation
+> As the **developer**, I want scoring to be deterministic, so that results are reproducible and testable.
+
+- [ ] The same answers always give the same scores and suggestions (no randomness, no dependence on time)
+- [ ] The result is computed from the stored answers and can be recomputed at any time
+- [ ] The session stores a `scoringVersion`, so later rule changes don't silently change old results
+
+*Ref: "ponovljiv izračun"*
+
+### US-21 — Rate limiting · *Later*
+> As the **developer**, I want the API protected against abuse.
+
+---
+
+## Epic: Delivery
+
+### US-14 — Infrastructure as code
+> As the **developer**, I want the whole stack defined as code, so that anyone can deploy it with one command.
+
+- [ ] An AWS SAM template defines the Lambda, the HTTP API, the DynamoDB table (with TTL) and the frontend hosting
+- [ ] `sam build && sam deploy` deploys a working environment
+- [ ] No hard-coded account IDs or keys
+
+*Ref: "infrastruktura kot koda"*
+
+### US-15 — Tests
+> As the **developer**, I want automated tests for scoring and branching, so that I can change rules safely.
+
+- [ ] Table-driven Go tests for scoring: best case, worst case, mixed case and boundary values (0 / 100)
+- [ ] Tests for branching: the follow-up question appears or doesn't, and the question count stays within 8–12 on **every** path
+- [ ] Tests for validation and idempotency (an invalid answer, a duplicate answer, a conflicting answer)
+- [ ] `go test ./...` passes
+
+*Ref: "Testi: vsaj za točkovanje in razvejanje vprašanj"*
+
+### US-16 — README
+> As a **reviewer**, I want a clear README, so that I can run the project and understand the decisions.
+
+- [ ] Instructions for running it locally and deploying it
+- [ ] An architecture sketch (a diagram)
+- [ ] Key decisions, including **why DynamoDB** and **what would change for real health data (HIPAA)**
+- [ ] Unfinished parts, and for any deviation from the required tech, why it happened and how it would be done in that tech
+
+*Ref: "README: navodila za zagon, skica arhitekture, glavne odločitve, nedokončani deli"*
+
+### US-17 — Demo & clean repo
+> As a **reviewer**, I want a live link or a short video and a repo without secrets.
+
+- [ ] A public Git repository with no AWS keys (`.gitignore` set up; a secret scan done before pushing)
+- [ ] A live URL, or a short screen recording of a full run on a phone-sized screen
+
+*Ref: "Kaj oddaš"*

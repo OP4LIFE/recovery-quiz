@@ -1,0 +1,32 @@
+# Go build output
+/bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# AWS SAM
+.aws-sam/
+samconfig.toml
+
+# Secrets and local config: never commit keys (US-17)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Node (frontend tooling, if any)
+node_modules/
+dist/
+
+# The assignment brief stays out of the public repo
+*.pdf
