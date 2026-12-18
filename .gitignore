@@ -1,5 +1,8 @@
-# Go build output
+# Go build output (go build ./cmd/api, ./cmd/dev; the Lambda's bootstrap)
 /bin/
+/api
+/dev
+bootstrap
 *.exe
 *.test
 *.out
@@ -9,14 +12,29 @@ coverage.*
 .aws-sam/
 samconfig.toml
 
-# Secrets and local config: never commit keys (US-17)
+# Secrets and local config: never commit keys (US-17). Keep this list in step
+# with forbiddenNames in internal/repocheck, which fails the tests otherwise.
 .env
 .env.*
 !.env.example
+.envrc
+samconfig.*
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
 credentials*
+.aws/
+*.tfstate
+*.tfvars
 CLAUDE.local.md
+# Claude Code's local settings and preview config
+.claude/
 
 # Editors and OS
 .vscode/

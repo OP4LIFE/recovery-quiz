@@ -35,6 +35,7 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
 - `internal/frontend/`: `Handler(webDir, api)` serves `web/` and routes `/sessions*` to the API on one origin, as CloudFront does. Tests over `web/` (page structure, IDs used by `main.js` exist, no HTML sinks, US-01 acceptance) and `js/*.test.js` (Node's built-in runner, no npm), run by `TestJavaScript` in `node_test.go` with `API_BASE` pointing at the real Go API for the contract tests. Frontend acceptance criteria are JS tests named `US-NN ACn: …` (e.g. `js/us04.test.js`, page loads over one fake `localStorage`), each run from its Go `usNN_acceptance_test.go` test by `runNode(t, site, env, pattern)`, which fails if nothing matched
   - Layout (US-05): `us05_acceptance_test.go` checks `styles.css` (a small CSS reader: mobile-first, min sizes, contrast) and, with a headless Chrome/Edge (`browser_test.go`), runs `testdata/us05_layout.js` in the page inside a 360 px iframe (`framePath`): it clicks through whole quizzes (`layoutPicks`) and reports every screen's boxes, tap targets and font sizes. Every bank question must be reached by some pick
 - `cmd/dev/`: local dev server, `go run ./cmd/dev` → http://127.0.0.1:8080 (frontend + API over a memory store)
+- `internal/repocheck/` (US-17): tests only, over the repository itself via git: `.gitignore` covers `mustIgnore`/`mustIgnoreBuild` and keeps `mustKeep`; no tracked file is ignored; a secret scan (`secretRules`: AWS keys, account IDs in ARNs, private keys, tokens, hard-coded credentials; AWS's documentation account IDs such as `123456789012` are allowed) over the files to commit and over every blob, path and message in the history (`forbiddenPath`: `.env*`, `samconfig.*`, keys, `*.pdf`, `.claude/`, `.aws-sam/` …); files over 1 MiB fail. Findings never print the matched text. `scripts/secret-scan.sh` runs them (and gitleaks if installed) before a push
 
 Not built yet: the full results screen (area bars and suggestions, US-06–08's frontend parts), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
@@ -51,6 +52,10 @@ Module name is `recoveryquiz` (`go 1.26` in `go.mod`, required by the AWS SDK). 
 ### Frontend
 
 `TestJavaScript` runs `node --test` on `internal/frontend/js/*.test.js` and skips when Node.js 20.10+ is missing (`REQUIRE_NODE=1` makes that a failure). The US-05 layout subtests need Chrome, Chromium or Edge (found on `PATH` or in the usual install folders, or `CHROME=<path>`) and skip without one (`REQUIRE_BROWSER=1` makes that a failure). Before finishing frontend work, run `REQUIRE_NODE=1 REQUIRE_BROWSER=1 go test ./internal/frontend -count=1`. Name Go test files so they don't end in a GOOS suffix: `*_js_test.go` only builds for GOOS=js and silently never runs. JavaScript tests must not copy question texts (TestUS10 checks every `.js` file); use made-up questions. Keep `web/` flat: the deploy syncs it and tests glob `web/*`.
+
+### Clean repo (US-17)
+
+`internal/repocheck` runs in `go test ./...` and skips without git (`REQUIRE_GIT=1` makes that a failure). Run `scripts/secret-scan.sh` before every push. A new kind of secret or local file goes into `secretRules` or `forbiddenNames` *and* `.gitignore` (the tests check both agree). Test samples of secrets are assembled at run time (`"AKIA" + …`) so no file holds one; fake account IDs use AWS's documentation ones. If the scan ever finds a real secret in the history, deleting it in a new commit is not enough: rewrite the history (and rotate the key) before pushing.
 
 ### Deploy (US-14)
 
@@ -107,7 +112,7 @@ In PowerShell, set the variable first: `$env:DYNAMODB_ENDPOINT = 'http://localho
 
 ## Repo hygiene
 
-- Never commit secrets or local config (`.env*`, keys, `samconfig.toml`, `credentials*`); the repo will be public (US-17). The SAM template takes parameters, never account IDs or keys.
+- Never commit secrets or local config (`.env*`, keys, `samconfig.toml`, `credentials*`, `.claude/`); the repo will be public (US-17), and `internal/repocheck` fails on them. The SAM template takes parameters, never account IDs or keys.
 - The assignment brief (`*.pdf`) stays out of the repo.
 - Line endings are LF (`.gitattributes`).
 - Docs and code are in English; the original brief is Slovenian.

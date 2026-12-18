@@ -147,6 +147,7 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 - Secret scan and `.gitignore` before the first public push.
 - README: how to run and deploy, the diagram, decisions (DynamoDB, HIPAA), unfinished parts.
 - Live link or video last, so it shows the final version.
+- Built (US-17, clean repo): `internal/repocheck` checks the repository through git on every `go test ./...`: `.gitignore` covers secrets, local config (`samconfig.*`, `.claude/`), the brief and build outputs; nothing ignored is tracked; a secret scan (AWS keys and account IDs, private keys, tokens, hard-coded credentials) covers the files to commit and every blob, path and commit message in the history. `scripts/secret-scan.sh` is the pre-push run (plus gitleaks when installed). The real account ID was also checked absent from the whole history once by hand.
 
 ## README notes to prepare
 
@@ -165,5 +166,5 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 - [ ] Every MVP story's acceptance criteria are met
 - [ ] `go test ./...` passes
 - [ ] Deployed with SAM from a clean checkout — *the M4 stack deploys with `scripts/deploy.sh` (US-14); re-check once the frontend is in*
-- [ ] No secrets in the repo
+- [x] No secrets in the repo — *`internal/repocheck` (US-17) checks the files to commit and the whole history*
 - [ ] README complete; live link or video recorded
