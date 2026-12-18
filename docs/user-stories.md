@@ -206,10 +206,10 @@
 ### US-16 — README
 > As a **reviewer**, I want a clear README, so that I can run the project and understand the decisions.
 
-- [ ] Instructions for running it locally and deploying it
-- [ ] An architecture sketch (a diagram)
-- [ ] Key decisions, including **why DynamoDB** and **what would change for real health data (HIPAA)**
-- [ ] Unfinished parts, and for any deviation from the required tech, why it happened and how it would be done in that tech
+- [x] Instructions for running it locally and deploying it — *[README.md](../README.md): `go run ./cmd/dev`, the tests and the tools they need, `scripts/deploy.sh`, `scripts/smoke.sh`, the template's parameters and how to remove the stack. `internal/readmecheck/us16_acceptance_test.go` keeps them true: the dev server's address, the Go and Node.js versions, every script, package and environment variable named, and every template parameter with its default*
+- [x] An architecture sketch (a diagram) — *a Mermaid flowchart (rendered by GitHub), a request walk-through and the code layout; the test fails when `template.yaml` gets a kind of resource the diagram does not draw, when CloudFront's API path or the function's DynamoDB calls are missing from it, or when a Go package is missing from the layout table*
+- [x] Key decisions, including **why DynamoDB** and **what would change for real health data (HIPAA)** — *also: the server decides, derived state never stored, repeatable results, privacy, a small frontend. The API table must list exactly the router's routes, and every link and anchor must resolve*
+- [x] Unfinished parts, and for any deviation from the required tech, why it happened and how it would be done in that tech — *no deviation from the required tech (a table maps each requirement to what is used); one from the plan (one origin instead of CORS), explained. The test fails when a story with an unticked criterion, or a Later story, is not named under Unfinished parts*
 
 *Ref: "README: navodila za zagon, skica arhitekture, glavne odločitve, nedokončani deli"*
 

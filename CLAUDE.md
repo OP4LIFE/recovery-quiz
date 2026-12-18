@@ -34,10 +34,12 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
   - `main.js`: renders the state with `textContent` only, wires the buttons (one click listener on `#options` for every option) and calls `app.resume()` on load; options are rebuilt only when the step changes. The result screen shows only total and label until US-06–08
 - `internal/frontend/`: `Handler(webDir, api)` serves `web/` and routes `/sessions*` to the API on one origin, as CloudFront does. Tests over `web/` (page structure, IDs used by `main.js` exist, no HTML sinks, US-01 acceptance) and `js/*.test.js` (Node's built-in runner, no npm), run by `TestJavaScript` in `node_test.go` with `API_BASE` pointing at the real Go API for the contract tests. Frontend acceptance criteria are JS tests named `US-NN ACn: …` (e.g. `js/us04.test.js`, page loads over one fake `localStorage`), each run from its Go `usNN_acceptance_test.go` test by `runNode(t, site, env, pattern)`, which fails if nothing matched
   - Layout (US-05): `us05_acceptance_test.go` checks `styles.css` (a small CSS reader: mobile-first, min sizes, contrast) and, with a headless Chrome/Edge (`browser_test.go`), runs `testdata/us05_layout.js` in the page inside a 360 px iframe (`framePath`): it clicks through whole quizzes (`layoutPicks`) and reports every screen's boxes, tap targets and font sizes. Every bank question must be reached by some pick
+- `README.md` (US-16): run and deploy, the Mermaid architecture diagram, the API table, key decisions (why DynamoDB, HIPAA), unfinished parts, deviations from the required tech
+- `internal/readmecheck/` (US-16): tests only, keeping `README.md` true: the dev server's address, Go/Node.js versions, scripts, `go run/test` paths and environment variables it names exist; every `template.yaml` parameter is in its table with its default; every resource type is drawn in the diagram (`drawnAs`), with CloudFront's API path and the function's DynamoDB actions; every Go package is in the code layout table; the API table equals the router's routes; links and anchors resolve; every story with an unticked box or marked Later is named under Unfinished parts
 - `cmd/dev/`: local dev server, `go run ./cmd/dev` → http://127.0.0.1:8080 (frontend + API over a memory store)
 - `internal/repocheck/` (US-17): tests only, over the repository itself via git: `.gitignore` covers `mustIgnore`/`mustIgnoreBuild` and keeps `mustKeep`; no tracked file is ignored; a secret scan (`secretRules`: AWS keys, account IDs in ARNs, private keys, tokens, hard-coded credentials; AWS's documentation account IDs such as `123456789012` are allowed) over the files to commit and over every blob, path and message in the history (`forbiddenPath`: `.env*`, `samconfig.*`, keys, `*.pdf`, `.claude/`, `.aws-sam/` …); files over 1 MiB fail. Findings never print the matched text. `scripts/secret-scan.sh` runs them (and gitleaks if installed) before a push
 
-Not built yet: the full results screen (area bars and suggestions, US-06–08's frontend parts), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
+Not built yet: the full results screen (area bars and suggestions, US-06–08's frontend parts), the demo (US-17 AC2). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
 ## Commands
 
@@ -109,6 +111,10 @@ In PowerShell, set the variable first: `$env:DYNAMODB_ENDPOINT = 'http://localho
 - Squash into one commit on `main`: `git switch main && git merge --squash us-NN`, message `US-NN: <summary>` with a bullet-list body, then `git branch -D us-NN`.
 - Write multi-line commit messages with a Bash heredoc (`git commit -F - <<'EOF'`); piping a PowerShell here-string to `git commit -F -` fails.
 - No remote yet; don't push unless asked.
+
+## README (US-16)
+
+- Keep `README.md` in step in the same change: a new template resource, parameter or route, a new package, script or environment variable, a ticked or newly open story all fail `internal/readmecheck` until the README says so. When a story is finished, also remove it from Unfinished parts.
 
 ## Repo hygiene
 

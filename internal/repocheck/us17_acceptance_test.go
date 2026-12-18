@@ -34,7 +34,7 @@ var mustIgnoreBuild = []string{"api", "api.exe", "dev", "dev.exe", "bootstrap", 
 // Files the repository needs: never ignored, never forbidden.
 var mustKeep = []string{
 	".env.example", ".gitignore", ".gitattributes", "CLAUDE.md", "go.mod", "go.sum",
-	"template.yaml", "scripts/deploy.sh", "scripts/secret-scan.sh", "docs/README.md",
+	"README.md", "template.yaml", "scripts/deploy.sh", "scripts/secret-scan.sh", "docs/README.md",
 	"web/index.html", "web/api.js", "cmd/api/main.go", "cmd/dev/main.go",
 	"internal/quiz/testdata/rules_v1.golden",
 }
