@@ -154,7 +154,7 @@
 - [x] It rejects option values that don't exist, and malformed JSON — *`400 invalid_option` / `400 invalid_request` (`api.DecodeAnswer` is strict: exactly `questionId` and `value`, both non-empty strings, at most 1 KiB)*
 - [x] It rejects answers to a finished session — *`409 quiz_finished`*
 - [x] Each rejection returns a clear `4xx` error with a short message; the session stays unchanged — *body `{"error":{"code","message"}}` with a fixed message that never echoes input; over HTTP the stored session is checked unchanged after every rejection*
-- [ ] The frontend shows a friendly message and lets the user retry — *server side done: stable error codes, and the right answer is accepted after any refusal; needs the frontend (M5)*
+- [x] The frontend shows a friendly message and lets the user retry — *a refused or failed answer keeps the question on screen with a sentence for its code (`role="alert"`, never the code itself), the options stay enabled and a tap retries; checked end to end against the Go API for no connection, a lost reply (stored, then retried as a repeat) and an invalid option (`internal/frontend/us11_acceptance_test.go`, `js/us11.test.js`)*
 
 *Ref: "preverjanje odgovorov", "neveljaven vnos"*
 
@@ -164,7 +164,7 @@
 - [x] Sending the **same answer to the same question twice** returns the same response and doesn't advance the quiz twice — *`POST /sessions/{id}/answers` with an answer already stored returns, byte for byte, the response it got the first time (`Run.Repeat` replays the answers up to it) and writes nothing; checked at every point of every path, including late retries of earlier answers*
 - [x] Sending a **different** answer to an already-answered question returns `409 Conflict` — *`409 answer_conflict`, the first answer stands and the session is unchanged; a value that is no option at all stays `400 invalid_option`*
 - [x] It is implemented with a DynamoDB conditional write (or a version number), so it is safe under concurrent requests — *every answer is an `UpdateItem` conditional on `attribute_exists(sessionId) AND version = :read`; a lost race re-reads and becomes a repeat or a conflict. The `session.Store` contract checks concurrent identical and different answers on the memory store, the fake and DynamoDB Local*
-- [ ] The frontend disables the button while a request is in flight — *frontend (M5); the server is already safe if a second request gets through*
+- [x] The frontend disables the button while a request is in flight — *`main.js` disables Start, Try again and every option while `state.busy`, and ignores clicks on a disabled option; with every request held in flight against the Go API, the app is busy through Start, each answer and the result, and further taps send nothing (`internal/frontend/us12_acceptance_test.go`, `js/us12.test.js`). The server is safe anyway if a second request gets through*
 
 *Ref: "dvojno poslan odgovor"*
 

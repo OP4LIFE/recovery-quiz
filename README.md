@@ -193,7 +193,6 @@ This quiz deliberately collects no personal data: anonymous answers, deleted aft
 ## Unfinished parts
 
 - **The full results screen (US-07, US-08).** The API returns everything (`GET /sessions/{id}/result`: area scores and 2–3 suggestions with their reasons), but the result screen shows only the total and its label. The area bars (US-07) and the suggestion list with "because you answered…" (US-08) are still to build in `web/`.
-- **Frontend error handling and double taps, signed off (US-11, US-12).** The question screen already shows an error and lets a tap retry, and disables the options while a request is in flight (built with US-05's question loop), but these two criteria have no acceptance tests of their own yet, so they are not ticked.
 - **Demo (US-17).** A live link or a short recording of a full run on a phone-sized screen comes last, so it shows the final version.
 - **Later stories, out of the MVP:** going back to change an answer (US-18), sharing or saving a result (US-19), Slovenian and English (US-20; the API already sends codes, not texts, for labels and suggestion IDs) and rate limiting beyond the HTTP API's default throttle (US-21, e.g. AWS WAF rate-based rules).
 - **Not planned for the MVP:** a CI/CD pipeline (tests and `scripts/deploy.sh` run by hand), a custom domain, alarms and dashboards.
