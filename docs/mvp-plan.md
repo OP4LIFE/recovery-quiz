@@ -140,6 +140,7 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 - The disclaimer goes on the start and results screens. Write the CSS mobile-first from the start; the final check at 360 px is US-05.
 - Built (US-01): plain ES modules in `web/`, no build step or npm. `app.js` holds the state without the DOM, so Node's built-in test runner tests it (`internal/frontend/js`, run from `go test`); `go run ./cmd/dev` serves frontend and API on one origin, as CloudFront does.
 - Built (US-04, ahead of the question loop and results screen): `web/storage.js` keeps only the session ID in `localStorage`; on load `app.resume()` shows the server's current question or the result (total and label only, until US-06–08), and an unknown or expired session returns to the start screen with a notice. Its acceptance tests run page loads in Node against the Go API (`js/us04.test.js`).
+- Built (US-09): the disclaimer is static text in `index.html`, the last element of the start and result screens (scripts never touch it, so the result details from US-06–08 go above it). The privacy criterion is pinned by tests: no client details (IP, user agent, cookies, referrer) are read, stored or logged by the API.
 
 **M6:** US-17 (clean repo) → US-16 → US-17 (demo)
 - Secret scan and `.gitignore` before the first public push.

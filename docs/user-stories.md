@@ -128,9 +128,9 @@
 ### US-09 — Medical disclaimer
 > As a **quiz taker**, I want to be told clearly that this is not medical advice, so that I use the results appropriately.
 
-- [ ] The disclaimer is visible on the start page **and** on the results page
-- [ ] The text says the app does not replace a doctor's advice
-- [ ] The app stores only anonymous answers, with a session ID and an expiry (TTL); no IP addresses or user identifiers in stored data
+- [x] The disclaimer is visible on the start page **and** on the results page — *static text, the last element of both screens; `internal/frontend/us09_acceptance_test.go`*
+- [x] The text says the app does not replace a doctor's advice
+- [x] The app stores only anonymous answers, with a session ID and an expiry (TTL); no IP addresses or user identifiers in stored data — *the API reads no client details (a source scan fails if it starts to), stored sessions and logs are checked against identifying headers*
 
 *Ref: "ne nadomešča zdravniškega nasveta", "naj ne zbira osebnih podatkov"*
 

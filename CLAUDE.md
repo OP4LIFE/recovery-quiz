@@ -27,7 +27,7 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
 - `template.yaml` (US-14): SAM stack. Lambda (`provided.al2023`, arm64, `BuildMethod: go1.x`) on the HTTP API `$default` route; DynamoDB table (on-demand, TTL on `expiresAt`); private S3 bucket + CloudFront with OAC. CloudFront serves `web/` and routes `/sessions*` to the API, so frontend and API share one origin: no CORS, relative API URLs. Parameters only, all with defaults
 - `scripts/deploy.sh`: `sam build` + `sam deploy --resolve-s3` + `aws s3 sync web/` + invalidation (region/credentials from the AWS CLI profile). `scripts/smoke.sh <SiteUrl>`: end-to-end check of a deployed stack
 - `web/`: the static frontend, plain ES modules with no build step or npm packages, all files flat in `web/` (`aws s3 sync` uploads the folder as is):
-  - `index.html` (screens as `<section>`s, only the start screen visible on load; CSP `default-src 'self'`), `styles.css` (mobile first)
+  - `index.html` (screens as `<section>`s, only the start screen visible on load; CSP `default-src 'self'`; the US-09 disclaimer, static and last on the start and result screens, never touched by scripts), `styles.css` (mobile first)
   - `api.js`: `createApi(fetch, base)`, relative `/sessions` paths, every failure an `ApiError` with the API's `code` or `network_error`; `startSession`, `getSession(id)`, `getResult(id)` (ID URL-encoded); `SESSION_NOT_FOUND` is the only error that drops a kept session
   - `storage.js` (US-04): `createSessionStore(() => localStorage)` keeps only the session ID (`SESSION_KEY`, a UUID v4 or nothing); missing or refused storage never throws
   - `app.js`: `createApp({api, render, sessions})`, the state (`screen` = start/resume/question/result, `busy`, `error`, `notice`, `session`, `result`) and actions (`start`, `resume`), no DOM, so Node can test it; a second click while `busy` does nothing. `resume()` runs on load: kept ID → `GET` state → question or result; 404 → start screen with `NOTICE_SESSION_EXPIRED`; any other failure keeps the ID and offers Try again
@@ -35,7 +35,7 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
 - `internal/frontend/`: `Handler(webDir, api)` serves `web/` and routes `/sessions*` to the API on one origin, as CloudFront does. Tests over `web/` (page structure, IDs used by `main.js` exist, no HTML sinks, US-01 acceptance) and `js/*.test.js` (Node's built-in runner, no npm), run by `TestJavaScript` in `node_test.go` with `API_BASE` pointing at the real Go API for the contract tests. Frontend acceptance criteria are JS tests named `US-NN ACn: …` (e.g. `js/us04.test.js`, page loads over one fake `localStorage`), each run from its Go `usNN_acceptance_test.go` test by `runNode(t, site, env, pattern)`, which fails if nothing matched
 - `cmd/dev/`: local dev server, `go run ./cmd/dev` → http://127.0.0.1:8080 (frontend + API over a memory store)
 
-Not built yet: the rest of the frontend (M5: question loop, full results screen, disclaimer), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
+Not built yet: the rest of the frontend (M5: question loop, full results screen), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
 ## Commands
 
@@ -85,6 +85,7 @@ In PowerShell, set the variable first: `$env:DYNAMODB_ENDPOINT = 'http://localho
 - **Content limits.** Every path through the quiz has 8–12 questions across sleep, training, wellbeing and stress. Answers are single choice or a scale, never free text. General habits only: no diagnoses, medication, supplements, doses or personal data.
 - **Tags are constants.** Suggestion rules refer to `Tag*` constants, so a typo fails to compile. Add new tags to `KnownTags`, and give every tag a rule in `suggestionRules` (a test checks). A new question needs a unique `Topic`. Suggestion IDs are stored-forever like question IDs.
 - **Invalid input leaves state unchanged.** Rejected submits must not modify a `Run`.
+- **Nothing about the client (US-09).** The API never reads the client's address, user agent, cookies or other identifying headers; `TestUS09_StoresOnlyAnonymousAnswersWithIDAndExpiry` scans `api`, `session`, `dynamo`, `quiz` and `cmd/api` for them.
 - **Sessions.** A client-caused session error must not be confused with an internal one: storage failures and stored answers the bank refuses are 500s (wrapped with `%v`, never matching `ErrNotFound` or a quiz error), so a client is never told to start over while its session still exists. Expiry is checked only in `Service.Load`. The session ID is the only key to a session: keep it out of logs. A new `Store` must pass `storetest.Run`.
 - **New domain errors need a mapping.** Every exported `Err*` in `internal/quiz` must be listed in `api.rejections` with a 4xx and in `domainErrors` in `errors_test.go` (a test parses the package to enforce this). Error codes are stable; messages are fixed sentences that never echo input.
 

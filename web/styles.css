@@ -190,3 +190,15 @@ button:disabled {
     padding: 0 2.5rem;
   }
 }
+
+/* US-09: always shown on the start and result screens; quiet, but never
+   hidden or shrunk below readable size. */
+.disclaimer {
+  margin: 1.5rem 0 0;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--muted);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.9375rem;
+}

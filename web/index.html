@@ -29,6 +29,11 @@
       </ul>
       <button id="start-button" class="primary" type="button">Start</button>
       <p id="start-error" class="error" role="alert" hidden></p>
+      <!-- US-09: the same disclaimer is on the result screen. -->
+      <p id="start-disclaimer" class="disclaimer" role="note"><strong>Not medical advice.</strong>
+        This quiz gives general tips on training and recovery habits. It does
+        not replace a doctor's advice. If you have pain, an injury or a health
+        concern, see a doctor.</p>
     </section>
 
     <!-- US-04: on load, a kept session is loaded from the server; if that
@@ -48,11 +53,17 @@
     </section>
 
     <!-- The finished quiz. US-04 brings a finished session back here; the
-         area scores and suggestions are added with US-06–US-08. -->
+         area scores and suggestions are added with US-06–US-08, above the
+         disclaimer (US-09), which stays last. -->
     <section id="result-screen" aria-labelledby="result-title" hidden>
       <h2 id="result-title">Your recovery score</h2>
       <p class="score"><span id="result-total"></span><span class="out-of"> / 100</span></p>
       <p id="result-label" class="label"></p>
+      <!-- US-09: the same disclaimer as on the start screen. -->
+      <p id="result-disclaimer" class="disclaimer" role="note"><strong>Not medical advice.</strong>
+        This quiz gives general tips on training and recovery habits. It does
+        not replace a doctor's advice. If you have pain, an injury or a health
+        concern, see a doctor.</p>
     </section>
   </main>
   <noscript><p class="error">The quiz needs JavaScript to run.</p></noscript>

@@ -272,3 +272,35 @@ func TestHandlerLogsNoSessionID(t *testing.T) {
 		t.Errorf("log contains the session ID: %s", s.logs.String())
 	}
 }
+
+// TestHandlerLogsNoClientDetails: a failed request's log line holds no IP
+// address, user agent or other detail about the client (US-09).
+func TestHandlerLogsNoClientDetails(t *testing.T) {
+	s := newServer(t)
+	s.svc.Store = failingStore{errors.New("boom")}
+	for _, path := range []string{"/sessions", "/sessions/3f1c2b9a-7d4e-4a6b-9c8d-0e1f2a3b4c5d"} {
+		method := http.MethodGet
+		if path == "/sessions" {
+			method = http.MethodPost
+		}
+		r := httptest.NewRequest(method, path, nil)
+		r.RemoteAddr = "198.51.100.23:51234"
+		r.Header.Set("X-Forwarded-For", "203.0.113.77")
+		r.Header.Set("User-Agent", "US09-Browser/1.0")
+		r.Header.Set("Referer", "https://referrer.example/us09")
+		w := httptest.NewRecorder()
+		s.h.ServeHTTP(w, r)
+		if w.Code != http.StatusInternalServerError {
+			t.Fatalf("%s %s = %d, want 500", method, path, w.Code)
+		}
+	}
+	logs := s.logs.String()
+	if !strings.Contains(logs, "request failed") {
+		t.Fatalf("nothing was logged: %q", logs)
+	}
+	for _, detail := range []string{"198.51.100.23", "203.0.113.77", "US09-Browser", "referrer.example"} {
+		if strings.Contains(logs, detail) {
+			t.Errorf("log contains %q: %s", detail, logs)
+		}
+	}
+}
