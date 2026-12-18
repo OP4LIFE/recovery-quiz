@@ -55,10 +55,11 @@ func defaultQuestions() []Question {
 	return []Question{
 		// --- Sleep ---
 		{
-			ID:   "sleep_hours",
-			Area: AreaSleep,
-			Kind: KindSingleChoice,
-			Text: "On a typical night, how many hours do you sleep?",
+			ID:    "sleep_hours",
+			Topic: "Sleep per night",
+			Area:  AreaSleep,
+			Kind:  KindSingleChoice,
+			Text:  "On a typical night, how many hours do you sleep?",
 			Options: []Option{
 				{Value: "under_6", Label: "Under 6 hours", Points: 0, Tags: []Tag{TagShortSleep}},
 				{Value: "6_to_7", Label: "6–7 hours", Points: 1, Tags: []Tag{TagShortSleep}},
@@ -67,10 +68,11 @@ func defaultQuestions() []Question {
 			},
 		},
 		{
-			ID:   "sleep_quality",
-			Area: AreaSleep,
-			Kind: KindScale,
-			Text: "How would you rate the quality of your sleep?",
+			ID:    "sleep_quality",
+			Topic: "Sleep quality",
+			Area:  AreaSleep,
+			Kind:  KindScale,
+			Text:  "How would you rate the quality of your sleep?",
 			Options: []Option{
 				{Value: "1", Label: "1 – Very poor", Points: 0, Tags: []Tag{TagPoorSleepQuality}},
 				{Value: "2", Label: "2 – Poor", Points: 1, Tags: []Tag{TagPoorSleepQuality}},
@@ -80,10 +82,11 @@ func defaultQuestions() []Question {
 			},
 		},
 		{
-			ID:   "screens_before_bed",
-			Area: AreaSleep,
-			Kind: KindSingleChoice,
-			Text: "How often do you use a phone, tablet or computer in the hour before bed?",
+			ID:    "screens_before_bed",
+			Topic: "Screens before bed",
+			Area:  AreaSleep,
+			Kind:  KindSingleChoice,
+			Text:  "How often do you use a phone, tablet or computer in the hour before bed?",
 			Options: []Option{
 				{Value: "rarely", Label: "Rarely or never", Points: 3},
 				{Value: "sometimes", Label: "1–2 nights a week", Points: 2},
@@ -94,10 +97,11 @@ func defaultQuestions() []Question {
 
 		// --- Training ---
 		{
-			ID:   "training_sessions",
-			Area: AreaTraining,
-			Kind: KindSingleChoice,
-			Text: "How many training sessions do you do in a typical week?",
+			ID:    "training_sessions",
+			Topic: "Training sessions per week",
+			Area:  AreaTraining,
+			Kind:  KindSingleChoice,
+			Text:  "How many training sessions do you do in a typical week?",
 			Options: []Option{
 				{Value: "0", Label: "None", Points: 1, Tags: []Tag{TagNoTraining}},
 				{Value: "1_2", Label: "1–2", Points: 3},
@@ -108,6 +112,7 @@ func defaultQuestions() []Question {
 		},
 		{
 			ID:     "rest_days",
+			Topic:  "Rest days per week",
 			Area:   AreaTraining,
 			Kind:   KindSingleChoice,
 			Text:   "How many full rest days do you take in a typical week?",
@@ -120,6 +125,7 @@ func defaultQuestions() []Question {
 		},
 		{
 			ID:     "training_intensity",
+			Topic:  "Training intensity",
 			Area:   AreaTraining,
 			ShowIf: &Condition{QuestionID: "training_sessions", Values: trainsAtAll},
 			Kind:   KindSingleChoice,
@@ -133,6 +139,7 @@ func defaultQuestions() []Question {
 		},
 		{
 			ID:     "recovery_routine",
+			Topic:  "Easing off after hard sessions",
 			Area:   AreaTraining,
 			ShowIf: &Condition{QuestionID: "training_sessions", Values: trainsAtAll},
 			Kind:   KindSingleChoice,
@@ -147,10 +154,11 @@ func defaultQuestions() []Question {
 
 		// --- Wellbeing ---
 		{
-			ID:   "energy_level",
-			Area: AreaWellbeing,
-			Kind: KindScale,
-			Text: "How much energy do you usually have during the day?",
+			ID:    "energy_level",
+			Topic: "Daytime energy",
+			Area:  AreaWellbeing,
+			Kind:  KindScale,
+			Text:  "How much energy do you usually have during the day?",
 			Options: []Option{
 				{Value: "1", Label: "1 – Very little", Points: 0, Tags: []Tag{TagLowEnergy}},
 				{Value: "2", Label: "2 – Little", Points: 1, Tags: []Tag{TagLowEnergy}},
@@ -160,10 +168,11 @@ func defaultQuestions() []Question {
 			},
 		},
 		{
-			ID:   "muscle_soreness",
-			Area: AreaWellbeing,
-			Kind: KindSingleChoice,
-			Text: "How often are your muscles still sore more than two days after training?",
+			ID:    "muscle_soreness",
+			Topic: "Soreness lasting over two days",
+			Area:  AreaWellbeing,
+			Kind:  KindSingleChoice,
+			Text:  "How often are your muscles still sore more than two days after training?",
 			Options: []Option{
 				{Value: "never", Label: "Never", Points: 3},
 				{Value: "sometimes", Label: "Sometimes", Points: 2},
@@ -174,10 +183,11 @@ func defaultQuestions() []Question {
 
 		// --- Stress ---
 		{
-			ID:   "stress_level",
-			Area: AreaStress,
-			Kind: KindScale,
-			Text: "How stressed do you feel in a typical week?",
+			ID:    "stress_level",
+			Topic: "Stress",
+			Area:  AreaStress,
+			Kind:  KindScale,
+			Text:  "How stressed do you feel in a typical week?",
 			Options: []Option{
 				{Value: "1", Label: "1 – Not at all", Points: 4},
 				{Value: "2", Label: "2 – A little", Points: 3},
@@ -187,10 +197,11 @@ func defaultQuestions() []Question {
 			},
 		},
 		{
-			ID:   "unwind_time",
-			Area: AreaStress,
-			Kind: KindSingleChoice,
-			Text: "How often do you take time to unwind, for example a walk, a hobby or time with friends?",
+			ID:    "unwind_time",
+			Topic: "Time to unwind",
+			Area:  AreaStress,
+			Kind:  KindSingleChoice,
+			Text:  "How often do you take time to unwind, for example a walk, a hobby or time with friends?",
 			Options: []Option{
 				{Value: "daily", Label: "Every day", Points: 3},
 				{Value: "few_times_week", Label: "A few times a week", Points: 2},

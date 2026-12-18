@@ -128,23 +128,43 @@ func TestReleasedIDsAreStable(t *testing.T) {
 // The quiz covers general habits only: no diagnoses, medication, supplements
 // or doses (US-08), and it never asks for personal data (US-01, US-09).
 func TestDefaultBankHasNoForbiddenContent(t *testing.T) {
-	forbidden := regexp.MustCompile(`(?i)\b(` + strings.Join([]string{
-		`diagnos\w*`, `disorder`, `disease`, `insomnia`, `apnea`, `depress\w*`, `anxiety`,
-		`medic\w*`, `drugs?`, `pills?`, `prescri\w*`, `supplements?`, `doses?`, `dosage`, `mg`,
-		`melatonin`, `vitamins?`, `caffeine`, `alcohol`,
-		`name`, `e-?mail`, `age`, `birth\w*`, `address`, `phone number`, `weight`, `height`,
-	}, "|") + `)\b`)
-
 	for _, q := range DefaultBank().Questions() {
-		texts := []string{q.Text}
+		texts := []string{q.Text, q.Topic}
 		for _, o := range q.Options {
 			texts = append(texts, o.Label)
 		}
 		for _, s := range texts {
-			if m := forbidden.FindString(s); m != "" {
+			if m := forbiddenContent.FindString(s); m != "" {
 				t.Errorf("question %q contains forbidden word %q in %q", q.ID, m, s)
 			}
 		}
+	}
+}
+
+// forbiddenContent matches words that have no place in a quiz about general
+// habits: diagnoses, medication, supplements, doses (US-08) and personal data
+// (US-01, US-09). Question content and suggestion texts are checked with it.
+var forbiddenContent = regexp.MustCompile(`(?i)\b(` + strings.Join([]string{
+	`diagnos\w*`, `disorder`, `disease`, `insomnia`, `apnea`, `depress\w*`, `anxiety`,
+	`medic\w*`, `drugs?`, `pills?`, `prescri\w*`, `supplements?`, `doses?`, `dosage`, `mg`,
+	`melatonin`, `vitamins?`, `caffeine`, `alcohol`,
+	`name`, `e-?mail`, `age`, `birth\w*`, `address`, `phone number`, `weight`, `height`,
+}, "|") + `)\b`)
+
+// Every built-in question has a short topic, so a suggestion can quote
+// "Topic: answer" instead of the whole question (US-08). Topics are unique, so
+// two quoted answers never look like the same question.
+func TestDefaultBankEveryQuestionHasATopic(t *testing.T) {
+	seen := make(map[string]string)
+	for _, q := range DefaultBank().Questions() {
+		if q.Topic == "" {
+			t.Errorf("question %q has no topic", q.ID)
+			continue
+		}
+		if other, ok := seen[q.Topic]; ok {
+			t.Errorf("questions %q and %q share the topic %q", other, q.ID, q.Topic)
+		}
+		seen[q.Topic] = q.ID
 	}
 }
 

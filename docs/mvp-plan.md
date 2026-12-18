@@ -33,7 +33,7 @@ Browser (mobile) ──HTTPS──> CloudFront ──> S3 (static frontend)
 | `POST` | `/sessions` | Create an anonymous session → `{ sessionId, question, progress }` |
 | `GET` | `/sessions/{id}` | Current state, used on refresh → the current question **or** `done: true` |
 | `POST` | `/sessions/{id}/answers` | `{ questionId, value }` → the next question or `done: true` · idempotent per `questionId` |
-| `GET` | `/sessions/{id}/result` | `{ total, label, areas[{ area, score }], suggestions[{ text, because[] }], scoringVersion }` · `409 quiz_not_finished` until every question is answered |
+| `GET` | `/sessions/{id}/result` | `{ total, label, areas[{ area, score }], suggestions[{ id, text, because[{ questionId, answer, text }] }], scoringVersion }` · `409 quiz_not_finished` until every question is answered |
 
 **Error rules:** `400` invalid input · `404` unknown or expired session · `409` conflicting answer, or the session is already finished.
 Every error body is `{"error":{"code","message"}}`; the frontend picks its text by `code` (US-11, `internal/api`):
@@ -77,7 +77,11 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 - Total = round(Σ weight × area score ÷ Σ weight), from the rounded area scores, so anyone can recompute it from the bars. All four areas weigh 1 (equal weights: there is no basis for ranking one area above another, and it is easy to explain).
 - Rounding is half up, in integer arithmetic (deterministic, US-13). Areas are always listed in the order sleep, training, wellbeing, stress.
 - Label (US-06, `LabelFor`): 0–49 `needs_attention`, 50–74 `fair`, 75–100 `good`. The API sends the code; the frontend shows the text (*Needs attention / Fair / Good*), so wording and translations (US-20) never change results. Changing a bound needs a new scoring version.
-Suggestion rules: `if tag(s) present → suggestion`, ranked by how weak the area is; 2–3 are picked and the answers that triggered each one are kept.
+**Suggestion rules (US-08, `internal/quiz/suggest.go`):**
+- A tag rule fires when any answer on the path carries one of its tags; those answers are its *because* list, quoted as "Topic: answer label" (e.g. *Sleep per night: Under 6 hours*), in the order given.
+- Fired rules are ranked: weakest area first (lowest area score, ties in area order); within an area, the rule whose answers lost the most points first; then rule order. The top 3 are kept.
+- If fewer than 2 fire, a general per-area fallback (e.g. `keep_sleep`) fills the gap for the weakest areas without a suggestion yet; it quotes that area's answers that lost points, or all of them if none did.
+- Each suggestion has a stable `id` (the client may show its own text for it, US-20) and English `text`. Texts are general habits only; a test checks them against a list of forbidden words.
 
 ## Build order (milestones)
 

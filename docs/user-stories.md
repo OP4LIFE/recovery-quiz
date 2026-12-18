@@ -111,10 +111,10 @@
 ### US-08 — Explained suggestions
 > As a **quiz taker**, I want 2–3 practical suggestions, each showing which of my answers led to it, so that I understand and trust them.
 
-- [ ] Each result has **2–3** suggestions (never fewer than 2, never more than 3)
-- [ ] Each suggestion lists the answers that triggered it, e.g. *"Because you answered: 'Sleep: under 6 hours', 'Screen use before bed: daily'"*
-- [ ] Suggestions are chosen by clear rules (the weakest areas and specific answers first)
-- [ ] Suggestions cover **general habits only**: no diagnoses, medication, supplements or doses
+- [x] Each result has **2–3** suggestions (never fewer than 2, never more than 3)
+- [x] Each suggestion lists the answers that triggered it, e.g. *"Because you answered: 'Sleep: under 6 hours', 'Screen use before bed: daily'"*
+- [x] Suggestions are chosen by clear rules (the weakest areas and specific answers first)
+- [x] Suggestions cover **general habits only**: no diagnoses, medication, supplements or doses
 
 *Ref: "2–3 predloge… kateri odgovori so privedli do njega", "brez diagnoz, zdravil, dodatkov in odmerkov"*
 

@@ -13,11 +13,12 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
   - `content.go`: the question content, tags (`Tag*` constants, `KnownTags`), `MinQuestions`/`MaxQuestions`, `DefaultBank()`
   - `run.go`: `Run`, one user's answers in order; `Submit` is the only way forward; `ResumeRun` replays stored answers through the same checks; `plan()` is the one place that decides order and branching
   - `step.go`: `Step`/`ClientQuestion`/`ClientOption`, the client view (no points, tags or other questions)
+  - `suggest.go`: `Run.Suggestions` (finished runs only): `suggestionRules` (tag rules + one fallback per area, stable IDs), ranking (weakest area, most points lost, rule order), 2–3 results (`MinSuggestions`/`MaxSuggestions`), each with `Because` reasons quoting `Question.Topic: option label`
   - `score.go`: `Run.Score` (finished runs only, else `ErrNotFinished`): area scores against the path's maximum, `TotalFrom` (weighted average, `areaWeights`), `LabelFor` (total → `Label` code via `labelBands`), half-up integer rounding
 
 - `internal/api/`: transport layer, standard library only (no AWS): `DecodeAnswer` (strict body parsing), `ErrorFor` (domain error → status, stable `Code*`, fixed message), `SubmitAnswer` (decode + `Run.Submit` + next `Step`). M3 handlers call it and add storage
 
-Not built yet: suggestions (US-08), `scoringVersion` (US-13), Lambda handlers + DynamoDB (M3), SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
+Not built yet: `scoringVersion` (US-13), Lambda handlers + DynamoDB (M3), SAM template (M4), frontend (M5), the top-level README (M6). Check `docs/mvp-plan.md` for the planned order before starting a story.
 
 ## Commands
 
@@ -35,7 +36,7 @@ Module name is `recoveryquiz` (`go 1.23` in `go.mod`). Standard library only so 
 - **Deterministic (US-13).** No map iteration order, `time` or `rand` in anything that affects questions, scores or suggestions. Results must be recomputable from stored answers.
 - **Stored IDs are forever.** Question IDs and option values end up in sessions: never rename or remove a released one; add new ones.
 - **Content limits.** Every path through the quiz has 8–12 questions across sleep, training, wellbeing and stress. Answers are single choice or a scale, never free text. General habits only: no diagnoses, medication, supplements, doses or personal data.
-- **Tags are constants.** Suggestion rules refer to `Tag*` constants, so a typo fails to compile. Add new tags to `KnownTags`.
+- **Tags are constants.** Suggestion rules refer to `Tag*` constants, so a typo fails to compile. Add new tags to `KnownTags`, and give every tag a rule in `suggestionRules` (a test checks). A new question needs a unique `Topic`. Suggestion IDs are stored-forever like question IDs.
 - **Invalid input leaves state unchanged.** Rejected submits must not modify a `Run`.
 - **New domain errors need a mapping.** Every exported `Err*` in `internal/quiz` must be listed in `api.rejections` with a 4xx and in `domainErrors` in `errors_test.go` (a test parses the package to enforce this). Error codes are stable; messages are fixed sentences that never echo input.
 

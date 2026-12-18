@@ -94,10 +94,15 @@ func (c Condition) accepts(value string) bool {
 // Question is one quiz question. Its ID is stored in sessions, so it must
 // stay stable once released.
 type Question struct {
-	ID      string
-	Area    Area
-	Kind    Kind
-	Text    string
+	ID   string
+	Area Area
+	Kind Kind
+	Text string
+	// Topic is a short name for the question, such as "Sleep per night".
+	// A suggestion quotes it with the answer that triggered it (US-08):
+	// "Sleep per night: Under 6 hours". The default bank sets it on every
+	// question (a test checks); when empty, suggestions quote Text instead.
+	Topic   string
 	Options []Option
 	// ShowIf, when set, asks this question only if an earlier answer
 	// triggers it. Nil means the question is always asked. It never leaves
