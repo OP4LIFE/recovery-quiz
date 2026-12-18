@@ -2,9 +2,10 @@
 // domain: it decodes request bodies, runs them through internal/quiz and turns
 // domain errors into HTTP errors (US-11).
 //
-// It depends only on the standard library and internal/quiz, so it can be
-// tested without AWS. The Lambda handlers (M3) call it and only add storage
-// and the HTTP envelope.
+// It depends only on the standard library, internal/quiz and
+// internal/session, so it can be tested without AWS. Handler is a plain
+// http.Handler over a session.Service; cmd/api runs it in Lambda with the
+// DynamoDB store.
 package api
 
 import (
@@ -12,6 +13,7 @@ import (
 	"net/http"
 
 	"recoveryquiz/internal/quiz"
+	"recoveryquiz/internal/session"
 )
 
 // Error codes the client can rely on. The frontend picks its friendly text
@@ -23,6 +25,8 @@ const (
 	CodeQuizFinished       = "quiz_finished"
 	CodeQuizNotFinished    = "quiz_not_finished"
 	CodeResultUnavailable  = "result_unavailable"
+	CodeSessionNotFound    = "session_not_found"
+	CodeNotFound           = "not_found"
 	CodeInternal           = "internal_error"
 )
 
@@ -62,10 +66,10 @@ type rejection struct {
 	message string
 }
 
-// rejections lists every domain error of package quiz. A rejected request
-// leaves the session unchanged, so every one of them is a 4xx: the client can
-// fix its request (or reload the session state) and retry, or, for a result
-// whose scoring version is retired, start a new quiz.
+// rejections lists every domain error of package quiz, and the session errors
+// a client can cause. A rejected request leaves the session unchanged, so
+// every one of them is a 4xx: the client can fix its request (or reload the
+// session state) and retry, or start a new quiz.
 //
 // An answer to a question other than the current one is a 409, not a 400:
 // the request is well formed, but the client's view of the session is out of
@@ -85,6 +89,10 @@ var rejections = []rejection{
 	// so the result is gone for good: 410, not a retryable error.
 	{quiz.ErrUnsupportedScoringVersion, http.StatusGone, CodeResultUnavailable,
 		"This result was calculated with rules that are no longer available. Please take the quiz again."},
+	// Unknown, malformed and expired session IDs look the same (US-04): the
+	// client starts a new quiz with a short notice, whichever it was.
+	{session.ErrNotFound, http.StatusNotFound, CodeSessionNotFound,
+		"This quiz session has expired or does not exist. Please start a new quiz."},
 }
 
 // ErrorFor turns err into what the client is told. A known domain error (even

@@ -30,10 +30,12 @@ Browser (mobile) ──HTTPS──> CloudFront ──> S3 (static frontend)
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/sessions` | Create an anonymous session → `{ sessionId, question, progress }` |
-| `GET` | `/sessions/{id}` | Current state, used on refresh → the current question **or** `done: true` |
+| `POST` | `/sessions` | Create an anonymous session → `201 { sessionId, done, question, progress }` (body ignored) |
+| `GET` | `/sessions/{id}` | Current state, used on refresh → `200 { sessionId, done, question, progress }`: the current question **or** `done: true` · `404 session_not_found` if unknown, malformed or expired |
 | `POST` | `/sessions/{id}/answers` | `{ questionId, value }` → the next question or `done: true` · idempotent per `questionId` |
 | `GET` | `/sessions/{id}/result` | `{ total, label, areas[{ area, score }], suggestions[{ id, text, because[{ questionId, answer, text }] }], scoringVersion }` · `409 quiz_not_finished` until every question is answered |
+
+Every response is JSON with `Cache-Control: no-store`, so a refresh always reaches the server (US-04).
 
 **Error rules:** `400` invalid input · `404` unknown or expired session · `409` conflicting answer, or the session is already finished.
 Every error body is `{"error":{"code","message"}}`; the frontend picks its text by `code` (US-11, `internal/api`):
@@ -42,6 +44,8 @@ Every error body is `{"error":{"code","message"}}`; the frontend picks its text 
 |---|---|---|
 | `400` | `invalid_request` | The body is not exactly `{questionId, value}` with two non-empty strings, or is over 1 KiB |
 | `400` | `invalid_option` | `value` is not an option of the current question |
+| `404` | `session_not_found` | The session ID is unknown, malformed or expired (US-04); the frontend starts a new quiz with a short notice |
+| `404` | `not_found` | No such route or method |
 | `409` | `not_current_question` | `questionId` is not the current question (skipping ahead, unknown, or already answered; US-12 makes an identical repeat a success) |
 | `409` | `quiz_finished` | The session has no more questions |
 | `409` | `quiz_not_finished` | A result is asked for while questions remain (US-07) |
@@ -54,11 +58,11 @@ Every error body is `{"error":{"code","message"}}`; the frontend picks its text 
 |---|---|
 | `sessionId` (PK) | random UUID |
 | `answers` | list of `{questionId, value}`, in the order given (replayed with `ResumeRun`) |
-| `currentQuestionId` | `"sleep_quality"` |
-| `status` | `in_progress` / `done` |
 | `scoringVersion` | `"v1"`: `quiz.ScoringVersion` when the session was created; the result is always computed with it |
 | `version` | number, for optimistic locking |
-| `expiresAt` | Unix timestamp (TTL) |
+| `expiresAt` | Unix seconds, created + 24 h (TTL attribute). Checked on every read, because TTL deletion can lag |
+
+The current question and whether the quiz is finished are **not stored**: they are recomputed from `answers` on every read, so they can never disagree with them (US-04, `internal/session`). Reads are strongly consistent; creation is a conditional put (`attribute_not_exists(sessionId)`).
 
 No personal data and no IP addresses are stored.
 

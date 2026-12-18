@@ -38,7 +38,7 @@
 
 - [ ] The landing page shows a short intro, the time estimate (2–3 min) and a **Start** button
 - [ ] No login, email, name, age or any other personal data is asked for
-- [ ] Clicking Start creates an anonymous session on the server
+- [ ] Clicking Start creates an anonymous session on the server — *server side done (US-04): `POST /sessions` takes no body and stores only answers, `scoringVersion`, a version and an expiry; needs the frontend (M5)*
 
 *Ref: "Uporabnik brez registracije…", "naj ne zbira osebnih podatkov"*
 
@@ -66,9 +66,9 @@
 ### US-04 — Survive a page refresh
 > As a **quiz taker**, I want to continue where I left off after refreshing or briefly closing the page, so that I don't lose my progress.
 
-- [ ] The session ID is kept in `localStorage`
-- [ ] On load, the frontend asks the server for the session state and shows the current question (or the result if the quiz is finished)
-- [ ] An expired or unknown session starts a new quiz cleanly, with a short notice
+- [ ] The session ID is kept in `localStorage` — *server side done: `POST /sessions` returns a random UUID `sessionId`, and that ID alone gets the session back from any instance (no cookie or client-side copy of the quiz); needs the frontend (M5)*
+- [ ] On load, the frontend asks the server for the session state and shows the current question (or the result if the quiz is finished) — *server side done: `GET /sessions/{id}` returns the current question and progress, or `done: true`, at every point of every path, recomputed from the stored answers with `Cache-Control: no-store`; needs the frontend (M5)*
+- [ ] An expired or unknown session starts a new quiz cleanly, with a short notice — *server side done: an unknown, malformed or expired ID (checked on every read, before DynamoDB's TTL deletes it) is `404 session_not_found` with a short message, and `POST /sessions` then starts at the first question; needs the frontend (M5) to show the notice*
 
 *Ref: "kviz prenese osvežitev strani"*
 
@@ -173,7 +173,7 @@
 
 - [x] The same answers always give the same scores and suggestions (no randomness, no dependence on time) — *a test also checks the domain code's imports, and that it never ranges over a map or starts a goroutine*
 - [x] The result is computed from the stored answers and can be recomputed at any time — *`Run.Result` from answers replayed with `ResumeRun`; M3 stores the answers in order and recomputes on every `GET /result`*
-- [ ] The session stores a `scoringVersion`, so later rule changes don't silently change old results — *domain side done: `ScoringVersion` (`v1`), `Run.Result(version)` refuses other versions (`410 result_unavailable`), and golden files freeze v1's rules and results; M3 must store it on `POST /sessions`*
+- [x] The session stores a `scoringVersion`, so later rule changes don't silently change old results — *`POST /sessions` stores `quiz.ScoringVersion` (`v1`) in the session (US-04); `Run.Result(version)` refuses other versions (`410 result_unavailable`), and golden files freeze v1's rules and results. US-12's `GET /result` must pass the stored version, never the current constant*
 
 *Ref: "ponovljiv izračun"*
 

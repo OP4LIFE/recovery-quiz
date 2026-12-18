@@ -16,6 +16,7 @@ samconfig.toml
 *.pem
 *.key
 credentials*
+CLAUDE.local.md
 
 # Editors and OS
 .vscode/
