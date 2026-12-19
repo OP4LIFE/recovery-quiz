@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -27,13 +29,19 @@ func loadTemplate(t *testing.T) cfnTemplate {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return parseTemplate(t, templatePath, string(raw))
+}
+
+// parseTemplate parses a CloudFormation template read from path.
+func parseTemplate(t *testing.T, path, raw string) cfnTemplate {
+	t.Helper()
 	var doc yaml.Node
-	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		t.Fatalf("parsing %s: %v", templatePath, err)
+	if err := yaml.Unmarshal([]byte(raw), &doc); err != nil {
+		t.Fatalf("parsing %s: %v", path, err)
 	}
 	m, ok := fromNode(t, doc.Content[0]).(map[string]any)
 	if !ok {
-		t.Fatalf("%s is not a mapping", templatePath)
+		t.Fatalf("%s is not a mapping", path)
 	}
 	return m
 }
@@ -246,20 +254,29 @@ func TestTemplateRoutesReachHandler(t *testing.T) {
 		t.Fatalf("HTTP APIs %v, want one", apis)
 	}
 
+	// One $default event (no Path or Method), so unknown routes still get the
+	// handler's JSON 404 instead of API Gateway's own body. Any other event is
+	// one of the router's own routes, declared only to give it its own
+	// throttle (US-21), and on the same API.
+	routes := routerRoutes(t)
 	events, _ := fn["Events"].(map[string]any)
-	if len(events) != 1 {
-		t.Fatalf("Events = %v, want one HttpApi event", events)
-	}
+	defaults := 0
 	for name, e := range events {
 		props, _ := dig(e, "Properties").(map[string]any)
 		if dig(e, "Type") != "HttpApi" || !reflect.DeepEqual(props["ApiId"], ref(apis[0])) {
 			t.Errorf("event %s = %v, want an HttpApi event on %s", name, e, apis[0])
 		}
-		// No Path/Method: the $default route, so unknown routes still get the
-		// handler's JSON 404 instead of API Gateway's own body.
-		if props["Path"] != nil || props["Method"] != nil {
-			t.Errorf("event %s has Path %v, Method %v; want neither (the $default route)", name, props["Path"], props["Method"])
+		if props["Path"] == nil && props["Method"] == nil {
+			defaults++
+			continue
 		}
+		key := fmt.Sprintf("%v %v", props["Method"], props["Path"])
+		if !slices.Contains(routes, key) {
+			t.Errorf("event %s declares route %q, which the Go router (internal/api/handler.go) does not serve %v", name, key, routes)
+		}
+	}
+	if defaults != 1 {
+		t.Errorf("%d $default events (no Path or Method), want exactly one", defaults)
 	}
 
 	dists := c.resourcesOfType(t, "AWS::CloudFront::Distribution")
@@ -381,4 +398,19 @@ func TestTemplateBucketIsPrivate(t *testing.T) {
 	if c.resource(t, buckets[0], "AWS::S3::Bucket")["WebsiteConfiguration"] != nil {
 		t.Error("the bucket has website hosting on; CloudFront reads it through OAC instead")
 	}
+}
+
+// routerRoutes are the routes internal/api.Handler registers, as API Gateway
+// route keys ("POST /sessions/{id}/answers").
+func routerRoutes(t *testing.T) []string {
+	t.Helper()
+	src := readFile(t, "../../internal/api/handler.go")
+	var routes []string
+	for _, m := range regexp.MustCompile(`HandleFunc\("([A-Z]+ /[^"]*)"`).FindAllStringSubmatch(src, -1) {
+		routes = append(routes, m[1])
+	}
+	if len(routes) == 0 {
+		t.Fatal("no routes found in internal/api/handler.go")
+	}
+	return routes
 }

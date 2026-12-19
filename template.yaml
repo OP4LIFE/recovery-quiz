@@ -20,17 +20,61 @@ Parameters:
     Type: Number
     Default: 20
     MinValue: 1
-    Description: Steady-state requests per second the HTTP API accepts, across all clients (a cost guard until US-21).
+    Description: Steady-state requests per second the HTTP API accepts, across all clients (the overall cost guard).
   ApiThrottleBurst:
     Type: Number
     Default: 40
     MinValue: 1
     Description: Burst of requests the HTTP API accepts above the steady rate.
+  # US-21: the routes that write get their own, tighter throttles. They must
+  # stay below ApiThrottleRate/ApiThrottleBurst (cmd/api/template_test.go).
+  CreateSessionThrottleRate:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    Description: Steady requests per second accepted on POST /sessions (each one creates a DynamoDB item).
+  CreateSessionThrottleBurst:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    Description: Burst accepted on POST /sessions.
+  AnswerThrottleRate:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: Steady requests per second accepted on POST /sessions/{id}/answers.
+  AnswerThrottleBurst:
+    Type: Number
+    Default: 20
+    MinValue: 1
+    Description: Burst accepted on POST /sessions/{id}/answers.
+  # US-21: CloudFront sends this value in the X-Origin-Verify header and the
+  # function refuses every request without it, so the public execute-api URL
+  # cannot be used to skip the edge. scripts/deploy.sh generates a random one
+  # and later deploys keep it; it is never in the repository. Left empty (a
+  # bare sam deploy), the stack's own ID suffix is used instead.
+  OriginSecret:
+    Type: String
+    Default: ""
+    NoEcho: true
+    AllowedPattern: "^([0-9a-f]{64})?$"
+    Description: Shared value CloudFront sends to the API (64 hex characters, or empty for the stack-derived fallback).
+  # US-21: optional per-client limit. The ARN of a CloudFront-scoped AWS WAF
+  # web ACL (waf.yaml, deployed by scripts/deploy-waf.sh in the Region
+  # CloudFront requires); empty means no WAF, which costs nothing.
+  WebAclArn:
+    Type: String
+    Default: ""
+    Description: AWS WAF web ACL (CLOUDFRONT scope) for the distribution, or empty for none.
   LogRetentionDays:
     Type: Number
     Default: 14
     AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90]
     Description: Days to keep the API function's logs.
+
+Conditions:
+  HasOriginSecret: !Not [!Equals [!Ref OriginSecret, ""]]
+  HasWebAcl: !Not [!Equals [!Ref WebAclArn, ""]]
 
 Resources:
   # --- API -------------------------------------------------------------------
@@ -74,6 +118,11 @@ Resources:
       Environment:
         Variables:
           TABLE_NAME: !Ref SessionsTable
+          # Must equal the X-Origin-Verify header the distribution sends.
+          ORIGIN_SECRET: !If
+            - HasOriginSecret
+            - !Ref OriginSecret
+            - !Select [2, !Split ["/", !Ref AWS::StackId]]
       # Exactly the calls internal/session/dynamo makes, on this table only.
       Policies:
         - Statement:
@@ -90,6 +139,20 @@ Resources:
             ApiId: !Ref Api
             # No Path or Method: the $default route, so every request reaches
             # the Go router, which answers unknown routes with its own 404 body.
+        # The routes that write are declared too, only so that they can have
+        # their own throttles (Api.RouteSettings); they reach the same router.
+        CreateSession:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /sessions
+        Answer:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /sessions/{id}/answers
 
   # No access logging: request paths carry the session ID, the only key to a
   # session, and it must stay out of logs.
@@ -99,6 +162,16 @@ Resources:
       DefaultRouteSettings:
         ThrottlingRateLimit: !Ref ApiThrottleRate
         ThrottlingBurstLimit: !Ref ApiThrottleBurst
+      # US-21: tighter limits on the routes that write. Across all clients:
+      # API Gateway never sees who is calling through CloudFront, and the
+      # function never reads it (US-09). Per-client limits are AWS WAF's.
+      RouteSettings:
+        "POST /sessions":
+          ThrottlingRateLimit: !Ref CreateSessionThrottleRate
+          ThrottlingBurstLimit: !Ref CreateSessionThrottleBurst
+        "POST /sessions/{id}/answers":
+          ThrottlingRateLimit: !Ref AnswerThrottleRate
+          ThrottlingBurstLimit: !Ref AnswerThrottleBurst
 
   # --- Frontend hosting --------------------------------------------------------
 
@@ -165,6 +238,7 @@ Resources:
         IPV6Enabled: true
         PriceClass: !Ref PriceClass
         DefaultRootObject: index.html
+        WebACLId: !If [HasWebAcl, !Ref WebAclArn, !Ref AWS::NoValue]
         Origins:
           - Id: web
             DomainName: !GetAtt WebBucket.RegionalDomainName
@@ -176,6 +250,14 @@ Resources:
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols: [TLSv1.2]
+            # US-21: proves to the function that the request came through
+            # CloudFront (and so through its limits). API origin only.
+            OriginCustomHeaders:
+              - HeaderName: X-Origin-Verify
+                HeaderValue: !If
+                  - HasOriginSecret
+                  - !Ref OriginSecret
+                  - !Select [2, !Split ["/", !Ref AWS::StackId]]
         DefaultCacheBehavior:
           TargetOriginId: web
           ViewerProtocolPolicy: redirect-to-https
@@ -199,7 +281,7 @@ Outputs:
     Description: The quiz (frontend and API, one origin).
     Value: !Sub https://${Distribution.DomainName}
   ApiUrl:
-    Description: The HTTP API directly, bypassing CloudFront (for debugging).
+    Description: The HTTP API directly; it refuses requests that skip CloudFront (403, US-21).
     Value: !Sub https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}
   WebBucketName:
     Description: Bucket the frontend files are synced to (scripts/deploy.sh).

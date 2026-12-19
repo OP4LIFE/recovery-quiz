@@ -76,11 +76,20 @@ You need the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-mo
 scripts/deploy.sh
 ```
 
-It runs `sam build` and `sam deploy --resolve-s3` (SAM keeps the build artifacts in its own managed bucket), uploads `web/` to the site bucket, invalidates the CloudFront cache and prints the site URL. The default stack name is `recovery-quiz`; `scripts/deploy.sh <stack-name>` picks another. Then check the deployed stack end to end (page served, a session created and read back from DynamoDB, a 404 for an unknown session):
+It runs `sam build` and `sam deploy --resolve-s3` (SAM keeps the build artifacts in its own managed bucket), uploads `web/` to the site bucket, invalidates the CloudFront cache and prints the site URL and the API's own URL. On the first deploy it also generates the value CloudFront sends the API to prove a request came through it (see [Rate limiting](#rate-limiting)); later deploys keep it, and `ROTATE_ORIGIN_SECRET=1 scripts/deploy.sh` makes a new one. The default stack name is `recovery-quiz`; `scripts/deploy.sh <stack-name>` picks another. Then check the deployed stack end to end (page served, a session created and read back from DynamoDB, a 404 for an unknown session, and, given the `ApiUrl` output, that calling the API directly is refused with a 403):
 
 ```
-scripts/smoke.sh https://<id>.cloudfront.net
+scripts/smoke.sh https://<id>.cloudfront.net https://<api-id>.execute-api.<region>.amazonaws.com
 ```
+
+The optional per-client rate limit is an AWS WAF web ACL in its own stack, `waf.yaml`, which AWS requires in us-east-1 for CloudFront. It bills monthly (about $5 for the web ACL, $1 for the rule, plus requests), so it is not deployed by default:
+
+```
+scripts/deploy-waf.sh
+WEB_ACL_ARN=<the printed ARN> scripts/deploy.sh
+```
+
+`WEB_ACL_ARN= scripts/deploy.sh` detaches it again; then delete the `recovery-quiz-waf` stack in us-east-1.
 
 Before pushing, run the secret scan (the US-17 repository checks, plus gitleaks if it is installed):
 
@@ -88,13 +97,19 @@ Before pushing, run the secret scan (the US-17 repository checks, plus gitleaks 
 scripts/secret-scan.sh
 ```
 
-The template takes only parameters with defaults, never account IDs or keys:
+The template takes only parameters with defaults, never account IDs or keys (`OriginSecret`'s value is generated at deploy time and never stored in the repository):
 
 | Parameter | Default | What it sets |
 |---|---|---|
 | `PriceClass` | `PriceClass_100` | CloudFront edge locations (the cheapest set) |
 | `ApiThrottleRate` | `20` | Steady requests per second the HTTP API accepts, a cost guard |
 | `ApiThrottleBurst` | `40` | Burst the HTTP API accepts |
+| `CreateSessionThrottleRate` | `2` | Steady requests per second on `POST /sessions`, which creates an item |
+| `CreateSessionThrottleBurst` | `5` | Burst on `POST /sessions` |
+| `AnswerThrottleRate` | `10` | Steady requests per second on `POST /sessions/{id}/answers` |
+| `AnswerThrottleBurst` | `20` | Burst on answers |
+| `OriginSecret` | `""` | The value CloudFront sends the API in `X-Origin-Verify`, 64 hex characters (`NoEcho`); `scripts/deploy.sh` generates it. Empty falls back to the stack ID's random part |
+| `WebAclArn` | `""` | An AWS WAF web ACL for the distribution (`waf.yaml`); empty for none |
 | `LogRetentionDays` | `14` | How long the Lambda's logs are kept |
 
 Pass them with `sam deploy --parameter-overrides`. Nothing in the stack bills by the hour (Lambda, HTTP API, on-demand DynamoDB, S3, CloudFront), so an idle stack costs close to nothing. To remove it, empty the web bucket (`WebBucketName` in the stack outputs), then:
@@ -107,17 +122,18 @@ sam delete --stack-name recovery-quiz
 
 ```mermaid
 flowchart LR
-    browser["Browser (phone)"] -- HTTPS --> cf["CloudFront"]
+    browser["Browser (phone)"] -- HTTPS --> waf["AWS WAF, optional: rate per IP"]
+    waf --> cf["CloudFront"]
     cf -- "/* static files" --> oac["Origin Access Control"]
     oac --> s3["S3 bucket, private: web/"]
-    cf -- "/sessions*" --> apigw["API Gateway HTTP API (throttled)"]
-    apigw -- "$default route" --> lambda["Lambda: Go, arm64, provided.al2023"]
+    cf -- "/sessions* + X-Origin-Verify" --> apigw["API Gateway HTTP API (throttled per route)"]
+    apigw -- "$default, POST /sessions, POST answers" --> lambda["Lambda: Go, arm64, provided.al2023 (403 without X-Origin-Verify)"]
     lambda -- "GetItem, PutItem, conditional UpdateItem" --> ddb[("DynamoDB sessions table, on-demand, TTL 24 h")]
     lambda -. "5xx causes, never session IDs" .-> logs["CloudWatch Logs, 14 days"]
 ```
 
 - **One origin.** CloudFront serves the static files from a private S3 bucket (read through Origin Access Control) and sends every `/sessions*` request to the HTTP API. The page calls the API with relative URLs, so there is no CORS and no API URL to inject at build time.
-- **One Lambda, one router.** The HTTP API has only the `$default` route; the Go `net/http` router in the Lambda decides everything, so the same handler runs locally (`cmd/dev`) and in AWS (`cmd/api`, through a small API Gateway v2 adapter).
+- **One Lambda, one router.** The HTTP API's `$default` route sends everything to the function; the two routes that write are declared as well, only so they can have their own throttles. The Go `net/http` router in the Lambda decides everything, so the same handler runs locally (`cmd/dev`) and in AWS (`cmd/api`, through a small API Gateway v2 adapter).
 - **The question bank and the scoring rules are compiled into the binary.** DynamoDB holds only each session's answers.
 
 ### A request, step by step
@@ -154,7 +170,7 @@ flowchart LR
 | `POST` | `/sessions/{id}/answers` | `200` the next question, or `done: true` |
 | `GET` | `/sessions/{id}/result` | `200` total, label, area scores, suggestions with their reasons, scoring version |
 
-Every response is JSON with `Cache-Control: no-store`. Errors are `{"error":{"code","message"}}` with a stable `code` (e.g. `invalid_option`, `answer_conflict`, `session_not_found`) and a fixed message that never echoes the input. The full table of codes and bodies is in [docs/mvp-plan.md](docs/mvp-plan.md#api-draft).
+Every response is JSON with `Cache-Control: no-store`. Errors are `{"error":{"code","message"}}` with a stable `code` (e.g. `invalid_option`, `answer_conflict`, `session_not_found`) and a fixed message that never echoes the input. The full table of codes and bodies is in [docs/mvp-plan.md](docs/mvp-plan.md#api-draft). In AWS, a request that did not come through CloudFront gets `403` `forbidden`, and one over a throttle gets API Gateway's `429`.
 
 ## Key decisions
 
@@ -184,9 +200,19 @@ Scoring is deterministic: no randomness, no clock, no map iteration order (a tes
 
 An area's score is the points earned over the most points possible on the questions the user was actually asked, as 0–100. The total is the equal-weight average of the four rounded area scores, rounded half up. Suggestions are tag rules on answers, ranked weakest area first, 2–3 per result, each quoting the answers that triggered it. The details are in [docs/mvp-plan.md](docs/mvp-plan.md#quiz-content-to-design-first).
 
+### Rate limiting
+
+Three layers, each where it can work without the API knowing who is calling (US-21):
+
+- **Throttles on the HTTP API**, across all clients: 20 requests per second overall (burst 40), and tighter limits on the routes that write, 2 per second on `POST /sessions` (each creates a DynamoDB item) and 10 on answers. A flood is refused by API Gateway with a 429 before it costs a Lambda run or a write. A test requires a throttle on every write route the router has.
+- **No way around CloudFront.** The `execute-api` URL is public, so CloudFront adds a secret `X-Origin-Verify` header to API requests and the function answers 403 to anything without it, before it touches the store. The value is generated by `scripts/deploy.sh`, passed as a `NoEcho` parameter and never written into the repository; the secret scan has a rule for it.
+- **Per-client limits at the edge, optional.** Only the edge sees the client's address, and the API must never read it (US-09). So a per-IP limit is an AWS WAF rate-based rule on the distribution (`waf.yaml`), not code. It is off by default because it is the only part of the stack that bills monthly.
+
+Reserved concurrency would cap the Lambda's cost too, but the project's concurrency limit is 10, and AWS keeps 10 unreserved, so none can be reserved.
+
 ### Privacy
 
-No account, no name, no e-mail, no age. The API never reads the client's address, user agent or cookies (a source scan fails if it starts to), the session ID stays out of logs, and the HTTP API has no access logs because paths carry session IDs.
+No account, no name, no e-mail, no age. The API never reads the client's address, user agent or cookies (a source scan fails if it starts to), the session ID stays out of logs, and the HTTP API has no access logs because paths carry session IDs. The optional WAF keeps no sampled requests, for the same reason.
 
 ### A small frontend
 
@@ -207,7 +233,8 @@ This quiz deliberately collects no personal data: anonymous answers, deleted aft
 
 ## Unfinished parts
 
-- **Later stories, out of the MVP:** going back to change an answer (US-18), sharing or saving a result (US-19), Slovenian and English (US-20; the API already sends codes, not texts, for labels and suggestion IDs) and rate limiting beyond the HTTP API's default throttle (US-21, e.g. AWS WAF rate-based rules).
+- **Later stories, out of the MVP:** going back to change an answer (US-18), sharing or saving a result (US-19), and Slovenian and English (US-20; the API already sends codes, not texts, for labels and suggestion IDs).
+- **The per-client rate limit is built but not deployed:** `waf.yaml` is ready, but the live demo runs without it to keep its idle cost near zero.
 - **Not planned for the MVP:** a CI/CD pipeline (tests and `scripts/deploy.sh` run by hand), a custom domain, alarms and dashboards.
 
 ## Deviations from the required tech

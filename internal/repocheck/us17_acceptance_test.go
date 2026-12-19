@@ -178,6 +178,9 @@ func TestUS17_AC1_ScanFindsSecrets(t *testing.T) {
 		{"GitHub token", "ghp" + "_" + r("a1", 18)},
 		{"API key (sk-)", "sk" + "-ant-" + r("k9_", 12)},
 		{"Slack token", "xox" + "b-" + r("12-ab", 4)},
+		{"CloudFront origin secret", "OriginSecret=" + r("0a1b2c3d", 8)},
+		{"CloudFront origin secret", `"X-Origin-Verify": "` + r("9f", 32) + `"`},
+		{"CloudFront origin secret", "ORIGIN_SECRET: " + r("e5", 32)},
 		{"hard-coded credential", `password = "` + r("hunter2", 3) + `"`},
 		{"hard-coded credential", `"apiKey": "` + r("Q1w2", 5) + `"`},
 	}
@@ -208,6 +211,9 @@ func TestUS17_AC1_ScanFindsSecrets(t *testing.T) {
 		// AWS's documentation placeholder, used by the error-hiding tests.
 		"secret := \"arn:aws:dynamodb:eu-central-1:123456789012:table/sessions\"",
 		"AccountId: 111122223333",
+		"--parameter-overrides \"OriginSecret=$secret\"",
+		"ORIGIN_SECRET: !If",
+		"HeaderName: X-Origin-Verify",
 	}
 	for _, line := range clean {
 		for _, f := range scan("sample", []byte(line)) {

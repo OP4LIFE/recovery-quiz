@@ -37,6 +37,9 @@ var secretRules = []secretRule{
 	{name: "GitHub token", re: regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,})`)},
 	{name: "API key (sk-)", re: regexp.MustCompile(`\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}`)},
 	{name: "Slack token", re: regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`)},
+	// US-21: the value CloudFront sends the API. scripts/deploy.sh generates
+	// it at deploy time; it must never be written into a file.
+	{name: "CloudFront origin secret", re: regexp.MustCompile(`(?i)(?:origin_?secret|x-origin-verify)["']?\s*[:=]\s*["']?[0-9a-f]{64}\b`)},
 	{name: "hard-coded credential", re: regexp.MustCompile(`(?i)(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)["']?\s*[:=]\s*["'][A-Za-z0-9/+=_.-]{16,}["']`)},
 }
 

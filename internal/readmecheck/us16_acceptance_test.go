@@ -136,9 +136,10 @@ func TestUS16_AC2_DiagramDrawsTheStack(t *testing.T) {
 		"AWS::S3::BucketPolicy":                "", // lets the OAC read the bucket
 		"AWS::CloudFront::OriginAccessControl": "Origin Access Control",
 		"AWS::CloudFront::Distribution":        "CloudFront",
+		"AWS::WAFv2::WebACL":                   "AWS WAF", // waf.yaml, optional (US-21)
 	}
 	template := read(t, "template.yaml")
-	types := regexp.MustCompile(`(?m)^    Type: (AWS::\S+)`).FindAllStringSubmatch(template, -1)
+	types := regexp.MustCompile(`(?m)^    Type: (AWS::\S+)`).FindAllStringSubmatch(template+"\n"+read(t, "waf.yaml"), -1)
 	if len(types) == 0 {
 		t.Fatal("no resources found in template.yaml")
 	}
@@ -275,12 +276,16 @@ func TestUS16_AC3_LinksResolve(t *testing.T) {
 func TestUS16_AC4_UnfinishedPartsNameEveryOpenStory(t *testing.T) {
 	unfinished := section(t, read(t, readmePath), "Unfinished parts")
 	open, later := storyStatus(t)
-	if len(later) == 0 {
-		t.Fatal("no Later stories found in docs/user-stories.md")
-	}
-	for _, id := range append(open, later...) {
+	unfinishedIDs := append(open, later...)
+	for _, id := range unfinishedIDs {
 		if !regexp.MustCompile(`\b` + id + `\b`).MatchString(unfinished) {
 			t.Errorf("%s is not finished (docs/user-stories.md), but Unfinished parts does not name it", id)
+		}
+	}
+	// And a finished story is gone from it.
+	for _, m := range regexp.MustCompile(`\bUS-\d+\b`).FindAllString(unfinished, -1) {
+		if !slices.Contains(unfinishedIDs, m) {
+			t.Errorf("Unfinished parts names %s, which docs/user-stories.md says is done", m)
 		}
 	}
 }
@@ -323,12 +328,15 @@ func templateParameters(t *testing.T) []parameter {
 }
 
 // storyStatus reads docs/user-stories.md: the stories with an unticked
-// criterion, and the stories marked Later in the summary table.
+// criterion, and the stories marked Later in the summary table that are not
+// Done yet.
 func storyStatus(t *testing.T) (open, later []string) {
 	t.Helper()
 	doc := read(t, "docs/user-stories.md")
-	for _, m := range regexp.MustCompile(`(?m)^\| (US-\d+) \|.*\| Later \|$`).FindAllStringSubmatch(doc, -1) {
-		later = append(later, m[1])
+	for _, m := range regexp.MustCompile(`(?m)^\| (US-\d+) \|.*\| ([^|]+) \| Later \|$`).FindAllStringSubmatch(doc, -1) {
+		if strings.TrimSpace(m[2]) != "Done" {
+			later = append(later, m[1])
+		}
 	}
 	story := regexp.MustCompile(`^### (US-\d+) `)
 	current := ""

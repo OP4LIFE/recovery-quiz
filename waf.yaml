@@ -1,0 +1,61 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Recovery Quiz (US-21), optional: a per-client rate limit on the API, as an
+  AWS WAF web ACL for the CloudFront distribution in template.yaml. A
+  CloudFront web ACL must live in us-east-1, so this is its own small stack
+  (scripts/deploy-waf.sh); the main stack takes its ARN as WebAclArn. It bills
+  monthly (web ACL + rule + requests), unlike the main stack, so it is not
+  deployed by default.
+
+Parameters:
+  RateLimit:
+    Type: Number
+    Default: 100
+    MinValue: 10
+    Description: Requests to /sessions* one client (IP address) may make per 5 minutes before it is blocked.
+
+Resources:
+  WebAcl:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: !Sub ${AWS::StackName}
+      Scope: CLOUDFRONT
+      DefaultAction:
+        Allow: {}
+      # No sampled requests: they would keep client addresses and request
+      # paths, which carry session IDs (US-09). Metrics are counts only.
+      VisibilityConfig:
+        CloudWatchMetricsEnabled: true
+        MetricName: !Sub ${AWS::StackName}
+        SampledRequestsEnabled: false
+      Rules:
+        - Name: api-rate-per-client
+          Priority: 0
+          Action:
+            Block: {}
+          Statement:
+            RateBasedStatement:
+              Limit: !Ref RateLimit
+              EvaluationWindowSec: 300
+              # The address is counted here, at the edge, and never reaches
+              # the API (US-09).
+              AggregateKeyType: IP
+              # Only the API: the static files are cached by CloudFront.
+              ScopeDownStatement:
+                ByteMatchStatement:
+                  FieldToMatch:
+                    UriPath: {}
+                  PositionalConstraint: STARTS_WITH
+                  SearchString: /sessions
+                  TextTransformations:
+                    - Priority: 0
+                      Type: NONE
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: api-rate-per-client
+            SampledRequestsEnabled: false
+
+Outputs:
+  WebAclArn:
+    Description: Pass to the main stack as WebAclArn (WEB_ACL_ARN=<arn> scripts/deploy.sh).
+    Value: !GetAtt WebAcl.Arn
