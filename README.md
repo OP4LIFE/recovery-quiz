@@ -6,7 +6,11 @@ The backend is Go, running serverless on AWS (Lambda behind an API Gateway HTTP 
 
 > The quiz gives general information about habits only. It does not replace a doctor's advice, and it stores no personal data.
 
-**Contents:** [Demo](#demo) · [Run it locally](#run-it-locally) · [Deploy to AWS](#deploy-to-aws) · [Architecture](#architecture) · [API](#api) · [Key decisions](#key-decisions) · [Unfinished parts](#unfinished-parts) · [Deviations from the required tech](#deviations-from-the-required-tech)
+The README has two parts. The first is for reviewing the project; the second, [Maintenance](#maintenance), is for working on it and can be skipped.
+
+**Reviewing:** [Demo](#demo) · [Run it locally](#run-it-locally) · [Architecture](#architecture) · [API](#api) · [Key decisions](#key-decisions) · [Unfinished parts](#unfinished-parts) · [Deviations from the required tech](#deviations-from-the-required-tech) · [Time spent](#time-spent)
+
+**Maintaining:** [Tests in detail](#tests-in-detail) · [Deploy to AWS](#deploy-to-aws)
 
 Planning documents: [docs/README.md](docs/README.md) (scope and personas), [docs/user-stories.md](docs/user-stories.md) (US-01..US-21 with acceptance criteria, ticked when done), [docs/mvp-plan.md](docs/mvp-plan.md) (architecture, API, data model, scoring rules, build order) and [docs/post-mvp-plan.md](docs/post-mvp-plan.md) (the order of the Later stories).
 
@@ -14,15 +18,7 @@ Planning documents: [docs/README.md](docs/README.md) (scope and personas), [docs
 
 **Live:** [https://d2agid1w5wqfvd.cloudfront.net](https://d2agid1w5wqfvd.cloudfront.net)
 
-The `recovery-quiz` stack in eu-north-1, deployed from this repository with `scripts/deploy.sh` (see [Deploy to AWS](#deploy-to-aws)). It is made for a phone: open it on one, or in a desktop browser's device toolbar at 360 px wide. A run takes 2–3 minutes and needs no account; the session behind it holds only the answers and is deleted after 24 hours. The result screen shows the total and its label, a bar per area and 2–3 suggestions, each with the answers that led to it.
-
-After every redeploy, `scripts/smoke.sh <SiteUrl>` checks the stack, and the US-17 tests check that the demo still works and shows this commit:
-
-```
-LIVE_DEMO=1 REQUIRE_BROWSER=1 go test ./internal/frontend -run TestUS17 -count=1
-```
-
-They compare every file in `web/` with what the site serves, then take three whole quizzes on a 360 px screen in a headless browser against the live API. `DEMO_URL=<SiteUrl>` points them at another stack. Without `LIVE_DEMO` they only check this link, so `go test ./...` stays offline.
+It is made for a phone: open it on one, or in a desktop browser's device toolbar at 360 px wide. No account is needed, and a session is deleted after 24 hours. The site is the `recovery-quiz` stack in eu-north-1, deployed with `scripts/deploy.sh` and checked with `scripts/smoke.sh`; a test (`LIVE_DEMO=1`, see [Tests in detail](#tests-in-detail)) checks that it serves this commit.
 
 ## Run it locally
 
@@ -32,9 +28,9 @@ You need **Go 1.26** or newer. Nothing else is needed to run the quiz: there is 
 go run ./cmd/dev
 ```
 
-Open http://127.0.0.1:8080. The dev server serves the frontend from `web/` and the API over an in-memory session store, on one origin, the way CloudFront routes them in AWS. A restart forgets every session. `-addr` changes the address and `-web` the frontend folder.
+Open http://127.0.0.1:8080. The dev server serves the frontend from `web/` and the API over an in-memory session store, on one origin, the way CloudFront routes them in AWS. A restart forgets every session.
 
-### Tests
+To run the tests:
 
 ```
 go test ./... -count=1
@@ -42,81 +38,7 @@ go vet ./...
 gofmt -l .
 ```
 
-Some tests need tools that a plain Go setup may not have. They skip without them, and an environment variable turns the skip into a failure:
-
-| Tests | Need | Make a missing tool fail |
-|---|---|---|
-| Frontend JavaScript tests (`internal/frontend/js/*.test.js`, Node's built-in runner) | Node.js 20.10 or newer | `REQUIRE_NODE=1` |
-| Layout on a 360 px screen (US-05) | Chrome, Chromium or Edge (on `PATH`, in the usual install folders, or `CHROME=<path>`) | `REQUIRE_BROWSER=1` |
-| Repository checks and secret scan (US-17) | git | `REQUIRE_GIT=1` |
-| DynamoDB store against DynamoDB Local | Docker | runs only with `DYNAMODB_ENDPOINT` set |
-| The live demo (US-17) | network access to the deployed stack, and a browser | runs only with `LIVE_DEMO=1` |
-
-The full frontend run:
-
-```
-REQUIRE_NODE=1 REQUIRE_BROWSER=1 go test ./internal/frontend -count=1
-```
-
-The DynamoDB store against DynamoDB Local (each subtest creates and deletes its own table):
-
-```
-docker run --rm -d --name rq-dynamodb-local -p 8000:8000 amazon/dynamodb-local
-DYNAMODB_ENDPOINT=http://localhost:8000 go test ./internal/session/dynamo -count=1
-docker stop rq-dynamodb-local
-```
-
-The commands are for Bash (Git Bash on Windows). In PowerShell set a variable first, e.g. `$env:DYNAMODB_ENDPOINT = 'http://localhost:8000'`.
-
-## Deploy to AWS
-
-You need the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html), the AWS CLI with a signed-in profile, Go and Bash (Git Bash on Windows). The Region and credentials come from your AWS CLI profile (`AWS_PROFILE=…`, `AWS_REGION=…`); nothing account-specific is in the repository.
-
-```
-scripts/deploy.sh
-```
-
-It runs `sam build` and `sam deploy --resolve-s3` (SAM keeps the build artifacts in its own managed bucket), uploads `web/` to the site bucket, invalidates the CloudFront cache and prints the site URL and the API's own URL. On the first deploy it also generates the value CloudFront sends the API to prove a request came through it (see [Rate limiting](#rate-limiting)); later deploys keep it, and `ROTATE_ORIGIN_SECRET=1 scripts/deploy.sh` makes a new one. The default stack name is `recovery-quiz`; `scripts/deploy.sh <stack-name>` picks another. Then check the deployed stack end to end (page served, a session created and read back from DynamoDB, a 404 for an unknown session, and, given the `ApiUrl` output, that calling the API directly is refused with a 403):
-
-```
-scripts/smoke.sh https://<id>.cloudfront.net https://<api-id>.execute-api.<region>.amazonaws.com
-```
-
-The optional per-client rate limit is an AWS WAF web ACL in its own stack, `waf.yaml`, which AWS requires in us-east-1 for CloudFront. It bills monthly (about $5 for the web ACL, $1 for the rule, plus requests), so it is not deployed by default:
-
-```
-scripts/deploy-waf.sh
-WEB_ACL_ARN=<the printed ARN> scripts/deploy.sh
-```
-
-`WEB_ACL_ARN= scripts/deploy.sh` detaches it again; then delete the `recovery-quiz-waf` stack in us-east-1.
-
-Before pushing, run the secret scan (the US-17 repository checks, plus gitleaks if it is installed):
-
-```
-scripts/secret-scan.sh
-```
-
-The template takes only parameters with defaults, never account IDs or keys (`OriginSecret`'s value is generated at deploy time and never stored in the repository):
-
-| Parameter | Default | What it sets |
-|---|---|---|
-| `PriceClass` | `PriceClass_100` | CloudFront edge locations (the cheapest set) |
-| `ApiThrottleRate` | `20` | Steady requests per second the HTTP API accepts, a cost guard |
-| `ApiThrottleBurst` | `40` | Burst the HTTP API accepts |
-| `CreateSessionThrottleRate` | `2` | Steady requests per second on `POST /sessions`, which creates an item |
-| `CreateSessionThrottleBurst` | `5` | Burst on `POST /sessions` |
-| `AnswerThrottleRate` | `10` | Steady requests per second on `POST /sessions/{id}/answers`, and separately on `PUT /sessions/{id}/answers/{questionId}` (changing an answer) |
-| `AnswerThrottleBurst` | `20` | Burst on answers, and on changes |
-| `OriginSecret` | `""` | The value CloudFront sends the API in `X-Origin-Verify`, 64 hex characters (`NoEcho`); `scripts/deploy.sh` generates it. Empty falls back to the stack ID's random part |
-| `WebAclArn` | `""` | An AWS WAF web ACL for the distribution (`waf.yaml`); empty for none |
-| `LogRetentionDays` | `14` | How long the Lambda's logs are kept |
-
-Pass them with `sam deploy --parameter-overrides`. Nothing in the stack bills by the hour (Lambda, HTTP API, on-demand DynamoDB, S3, CloudFront), so an idle stack costs close to nothing. To remove it, empty the web bucket (`WebBucketName` in the stack outputs), then:
-
-```
-sam delete --stack-name recovery-quiz
-```
+The frontend tests also use Node.js 20.10 or newer and Chrome or Edge, and skip without them ([Tests in detail](#tests-in-detail)).
 
 ## Architecture
 
@@ -141,7 +63,7 @@ flowchart LR
 1. **Start:** `POST /sessions` creates a session: a random UUID, an empty answer list, the scoring version (`v1`), the language chosen on the start screen (`en` or `sl`), a version number for locking and an expiry 24 hours ahead. The response is the first question, in that language. The browser keeps only the session ID, in `localStorage`.
 2. **Answer:** `POST /sessions/{id}/answers` with `{questionId, value}`. The Lambda reads the session, replays its answers through the quiz rules to find the current question, checks the answer, and stores the new answer list with a conditional `UpdateItem` on the version it read. The response is the next question, which may be a follow-up that only some answers unlock.
 3. **Refresh:** on load the page sends `GET /sessions/{id}` with the kept ID and continues at the server's current question, or shows the result.
-4. **Back and change:** every step names the answered question before it (`back`). `GET /sessions/{id}/answers/{questionId}` shows it again with the answer given; `PUT` on the same path with `{value}` changes it. The branching is decided again: answers to follow-ups that no longer apply are dropped, a follow-up that now applies is asked next, and a finished quiz is unfinished until it is answered. The write is the same conditional `UpdateItem`, and changing an answer to the value it has stores nothing. A different value through `POST /answers` is still `409 answer_conflict`: changing is always its own request.
+4. **Back and change:** `GET /sessions/{id}/answers/{questionId}` shows an earlier question with the answer given, and `PUT` on the same path changes it. The branching is decided again, so answers to follow-ups that no longer apply are dropped.
 5. **Result:** `GET /sessions/{id}/result` recomputes the scores and suggestions from the stored answers, with the session's scoring version.
 
 ### Code layout
@@ -154,8 +76,8 @@ flowchart LR
 | `internal/session/dynamo/` | The DynamoDB `Store` (AWS SDK v2) |
 | `internal/api/` | HTTP transport: strict request decoding, error codes, the `net/http` handler |
 | `internal/frontend/` | Serves `web/` and the API on one origin; the frontend's tests (Node and headless browser) |
-| `internal/repocheck/` | Repository checks: `.gitignore`, secret scan over the files and the whole history (US-17) |
-| `internal/readmecheck/` | Checks that this README stays in step with the code (US-16) |
+| `internal/repocheck/` | Repository checks: `.gitignore`, secret scan over the files and the whole history |
+| `internal/readmecheck/` | Checks that this README stays in step with the code |
 | `cmd/api/` | The Lambda entry point and API Gateway adapter; tests that keep `template.yaml` in step with the code |
 | `cmd/dev/` | The local dev server |
 | `web/` | The static frontend: plain ES modules, no build step |
@@ -193,19 +115,15 @@ PostgreSQL (RDS or Aurora) would have needed a VPC, connection management (RDS P
 
 ### Two languages, one result
 
-The quiz is in English and Slovenian (the brief is Slovenian). The language is chosen on the start screen and sent once, in `POST /sessions`; it is stored with the session, so a reload stays in it. It is never taken from `Accept-Language`: the API reads no client headers (US-09), and an explicit choice can be tested. The Slovenian texts sit next to the English ones in `internal/quiz/content.go`, and are still only in Go. Scores and suggestions are computed exactly as before, then only their texts are swapped, so the language can never change a result, and v1's golden files did not change. The page's own texts are in `web/i18n.js`; the medical disclaimer stays static in `index.html`, once per language, and CSS shows the one in the page's language.
+The quiz is in English and Slovenian. The language is chosen on the start screen and stored with the session, never taken from `Accept-Language`, because the API reads no client headers. Results are computed in English and only their texts are swapped afterwards, so the language can never change a result.
 
 ### Sharing stays in the browser
 
-A result is shared or saved without the server (US-19): the result screen copies a short text summary (total, areas, suggestions and the medical note, in the session's language) or hands it to the device's share sheet, and Print saves the page as a PDF with a print layout. No share link: a link would need a second, read-only ID (the session ID can still change answers, US-18), its own route, expiry and a decision on how long anonymous results are kept. Nothing new is stored or sent, and the session ID never leaves the page.
-
-### Derived state is never stored
-
-A session stores only its answers in order, the scoring version, its language, the lock version and the expiry. The current question, whether the quiz is finished and the result are recomputed from the answers on every request, so they can never disagree with them.
+The result screen copies a text summary or hands it to the device's share sheet, and Print saves it as a PDF. There is no share link: the session ID can still change answers, so a link would need a second, read-only ID and its own expiry. Nothing new is stored or sent.
 
 ### Repeatable results
 
-Scoring is deterministic: no randomness, no clock, no map iteration order (a test checks the domain package's imports and code). Each session keeps the scoring version it started with, and golden files freeze version `v1`'s rules and the exact results of 630 answer sets. Any change that could alter a result fails those tests and needs a new scoring version, so old sessions are never silently re-scored.
+A session stores only its answers, scoring version, language, lock version and expiry. The current question and the result are recomputed from the answers on every request, so they can never disagree with them. Scoring is deterministic (no randomness, clock or map order), each session keeps the scoring version it started with, and golden files freeze `v1`'s results, so a rule change needs a new version and old sessions are never silently re-scored.
 
 ### Scoring in short
 
@@ -213,13 +131,11 @@ An area's score is the points earned over the most points possible on the questi
 
 ### Rate limiting
 
-Three layers, each where it can work without the API knowing who is calling (US-21):
+Three layers, none of which needs the API to know who is calling:
 
-- **Throttles on the HTTP API**, across all clients: 20 requests per second overall (burst 40), and tighter limits on the routes that write, 2 per second on `POST /sessions` (each creates a DynamoDB item) and 10 each on answers and on changed answers. A flood is refused by API Gateway with a 429 before it costs a Lambda run or a write. A test requires a throttle on every write route the router has.
-- **No way around CloudFront.** The `execute-api` URL is public, so CloudFront adds a secret `X-Origin-Verify` header to API requests and the function answers 403 to anything without it, before it touches the store. The value is generated by `scripts/deploy.sh`, passed as a `NoEcho` parameter and never written into the repository; the secret scan has a rule for it.
-- **Per-client limits at the edge, optional.** Only the edge sees the client's address, and the API must never read it (US-09). So a per-IP limit is an AWS WAF rate-based rule on the distribution (`waf.yaml`), not code. It is off by default because it is the only part of the stack that bills monthly.
-
-Reserved concurrency would cap the Lambda's cost too, but the project's concurrency limit is 10, and AWS keeps 10 unreserved, so none can be reserved.
+- **Throttles on the HTTP API**: 20 requests per second overall, and tighter limits on the routes that write. A flood gets a 429 from API Gateway before it costs a Lambda run or a write.
+- **No way around CloudFront.** CloudFront adds a secret `X-Origin-Verify` header, and the function answers 403 to anything without it. The secret is generated at deploy time and never stored in the repository.
+- **Per-client limits at the edge, optional.** Only the edge sees the client's address, so a per-IP limit is an AWS WAF rule (`waf.yaml`). It is off by default because it bills monthly.
 
 ### Privacy
 
@@ -249,19 +165,98 @@ This quiz deliberately collects no personal data: anonymous answers, deleted aft
 
 ## Deviations from the required tech
 
-None. The brief asks for a Go backend on AWS Lambda with API Gateway or a Lambda Function URL, storage of my choice, and infrastructure as code. This project uses:
+None: a Go backend on AWS Lambda behind API Gateway, DynamoDB for storage (see [Why DynamoDB](#why-dynamodb)), and infrastructure as code with AWS SAM (`template.yaml`).
 
-| Requirement | Used |
-|---|---|
-| Backend in Go | Go 1.26, `provided.al2023` runtime on arm64 |
-| AWS Lambda + API Gateway | One Lambda behind an API Gateway HTTP API |
-| Storage, with a reason | DynamoDB (see [Why DynamoDB](#why-dynamodb)) |
-| Infrastructure as code | AWS SAM (`template.yaml`) |
-| Logic on the server | Question choice, answer validation and repeatable scoring all in Go |
-| Frontend, simple, works on a phone | Static HTML/CSS/JS on S3 + CloudFront, mobile first |
-
-One change from the original plan, not from the brief: the plan had the frontend call the API on its own domain with CORS. CloudFront now routes `/sessions*` to the API instead, so the page and the API share one origin: no CORS, no API URL baked into the frontend, and no circular reference between the API's allowed origin and the CloudFront domain.
+One change from the original plan, not from the brief: the plan had the frontend call the API on its own domain with CORS. CloudFront now routes `/sessions*` to the API instead, so the page and the API share one origin, with no CORS and no API URL baked into the frontend.
 
 ## Time spent
 
 About 4 hours, on 18 December 2026. This is measured from the commit history: the first commit was at 15:45 and the last at 19:51 (27 commits, no gap longer than 45 minutes). It leaves out the time before the first commit, spent reading the brief and drafting the plan.
+
+## Maintenance
+
+For working on the project and running the live stack. Nothing here is needed to review it.
+
+### Tests in detail
+
+Some tests need tools that a plain Go setup may not have. They skip without them, and an environment variable turns the skip into a failure:
+
+| Tests | Need | Make a missing tool fail |
+|---|---|---|
+| Frontend JavaScript tests (`internal/frontend/js/*.test.js`, Node's built-in runner) | Node.js 20.10 or newer | `REQUIRE_NODE=1` |
+| Layout on a 360 px screen | Chrome, Chromium or Edge (on `PATH`, in the usual install folders, or `CHROME=<path>`) | `REQUIRE_BROWSER=1` |
+| Repository checks and secret scan | git | `REQUIRE_GIT=1` |
+| DynamoDB store against DynamoDB Local | Docker | runs only with `DYNAMODB_ENDPOINT` set |
+| The live demo | network access to the deployed stack, and a browser | runs only with `LIVE_DEMO=1` |
+
+The full frontend run, before finishing frontend work:
+
+```
+REQUIRE_NODE=1 REQUIRE_BROWSER=1 go test ./internal/frontend -count=1
+```
+
+The DynamoDB store against DynamoDB Local (each subtest creates and deletes its own table):
+
+```
+docker run --rm -d --name rq-dynamodb-local -p 8000:8000 amazon/dynamodb-local
+DYNAMODB_ENDPOINT=http://localhost:8000 go test ./internal/session/dynamo -count=1
+docker stop rq-dynamodb-local
+```
+
+The live demo, after every redeploy (compares every file in `web/` with what the site serves, then takes whole quizzes at 360 px against the live API):
+
+```
+LIVE_DEMO=1 REQUIRE_BROWSER=1 go test ./internal/frontend -run TestUS17 -count=1
+```
+
+The commands are for Bash (Git Bash on Windows). In PowerShell set a variable first, e.g. `$env:DYNAMODB_ENDPOINT = 'http://localhost:8000'`.
+
+### Deploy to AWS
+
+You need the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html), the AWS CLI with a signed-in profile, Go and Bash (Git Bash on Windows). The Region and credentials come from your AWS CLI profile (`AWS_PROFILE=…`, `AWS_REGION=…`); nothing account-specific is in the repository.
+
+```
+scripts/deploy.sh
+```
+
+It runs `sam build` and `sam deploy --resolve-s3`, uploads `web/` to the site bucket, invalidates the CloudFront cache and prints the site URL and the API's own URL. On the first deploy it also generates the secret CloudFront sends the API (see [Rate limiting](#rate-limiting)). The default stack name is `recovery-quiz`; `scripts/deploy.sh <stack-name>` picks another. Then check the deployed stack end to end, including that calling the API directly is refused:
+
+```
+scripts/smoke.sh https://<id>.cloudfront.net https://<api-id>.execute-api.<region>.amazonaws.com
+```
+
+The optional per-client rate limit is an AWS WAF web ACL in its own stack, `waf.yaml`, which AWS requires in us-east-1 for CloudFront. It bills monthly (about $5 for the web ACL, $1 for the rule, plus requests), so it is not deployed by default:
+
+```
+scripts/deploy-waf.sh
+WEB_ACL_ARN=<the printed ARN> scripts/deploy.sh
+```
+
+Before pushing, run the secret scan (the repository checks, plus gitleaks if it is installed):
+
+```
+scripts/secret-scan.sh
+```
+
+#### Template parameters
+
+The template takes only parameters with defaults, never account IDs or keys:
+
+| Parameter | Default | What it sets |
+|---|---|---|
+| `PriceClass` | `PriceClass_100` | CloudFront edge locations (the cheapest set) |
+| `ApiThrottleRate` | `20` | Steady requests per second the HTTP API accepts, a cost guard |
+| `ApiThrottleBurst` | `40` | Burst the HTTP API accepts |
+| `CreateSessionThrottleRate` | `2` | Steady requests per second on `POST /sessions`, which creates an item |
+| `CreateSessionThrottleBurst` | `5` | Burst on `POST /sessions` |
+| `AnswerThrottleRate` | `10` | Steady requests per second on posting an answer, and separately on changing one |
+| `AnswerThrottleBurst` | `20` | Burst on answers, and on changes |
+| `OriginSecret` | `""` | The value CloudFront sends the API in `X-Origin-Verify` (`NoEcho`); `scripts/deploy.sh` generates it |
+| `WebAclArn` | `""` | An AWS WAF web ACL for the distribution (`waf.yaml`); empty for none |
+| `LogRetentionDays` | `14` | How long the Lambda's logs are kept |
+
+Pass them with `sam deploy --parameter-overrides`. Nothing in the stack bills by the hour (Lambda, HTTP API, on-demand DynamoDB, S3, CloudFront), so an idle stack costs close to nothing. To remove it, empty the web bucket (`WebBucketName` in the stack outputs), then:
+
+```
+sam delete --stack-name recovery-quiz
+```
