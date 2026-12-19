@@ -88,6 +88,18 @@
 > As a **quiz taker**, I want to go back and change an answer, so that I can fix mistakes.
 
 - [ ] Changing an answer re-evaluates the branching and drops answers to questions that no longer apply
+- [ ] Changing an answer is its own request; a different answer through `POST /answers` is still `409 answer_conflict` (US-12)
+- [ ] The result is recomputed from the new answers; a change on a finished quiz makes it unfinished until the path is complete again
+- [ ] Concurrent changes are safe (conditional write on `version`), and the same change sent twice gives the same response
+- [ ] The frontend has a Back button that shows the previous question with the given answer marked
+
+### US-20 — Use the quiz in Slovenian or English · *Later*
+> As a **quiz taker**, I want the quiz in my language.
+
+- [ ] The language is chosen on the start screen and kept for the session; every question, answer, result and suggestion is shown in it
+- [ ] The same answers give the same scores and suggestion IDs in both languages (the language never changes a result)
+- [ ] Every text exists in both languages, question texts still only in Go; the disclaimer is shown in both
+- [ ] The API never reads `Accept-Language` or other client headers for it (US-09)
 
 ---
 
@@ -123,6 +135,10 @@
 
 ### US-19 — Share or save the result · *Later*
 > As a **quiz taker**, I want to save or share my result.
+
+- [ ] The result screen lets me copy or share a short text summary (total, areas, suggestions, disclaimer line) in my language
+- [ ] The result screen prints cleanly, so it can be saved as a PDF
+- [ ] Sharing sends nothing to the server and never exposes the session ID
 
 ---
 
@@ -182,6 +198,10 @@
 
 ### US-21 — Rate limiting · *Later*
 > As the **developer**, I want the API protected against abuse.
+
+- [ ] Routes that write (`POST /sessions`, answers) have their own throttles, below the API's overall limit
+- [ ] The API refuses requests that did not come through CloudFront, so edge limits cannot be bypassed; the shared value is not in the repo
+- [ ] Per-client limits, if any, are at the edge (AWS WAF on CloudFront); the API still never reads the client's address (US-09)
 
 ---
 

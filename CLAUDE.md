@@ -6,6 +6,7 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
 
 - `docs/README.md`: overview, MVP scope, personas
 - `docs/mvp-plan.md`: stack, architecture, draft API, data model, build order (milestones M1–M6 and the story order within each)
+- `docs/post-mvp-plan.md`: the Later stories (US-18..US-21): order US-21 → 18 → 20 → 19, and each one's design decisions
 - `docs/user-stories.md`: US-01..US-21 with acceptance criteria. Ticked boxes (`[x]`) are done; update them as part of each story; the summary table's Status (Done / Partly done / Not started) and Progress line follow the boxes (`TestStorySummaryStatus` in `internal/readmecheck`)
 - `internal/quiz/`: the domain core (no AWS):
   - `question.go`: `Area`, `Kind`, `Tag`, `Option`, `Condition`, `Question` (`ShowIf` makes it a follow-up), validation
@@ -42,7 +43,7 @@ Recovery Quiz: a web quiz on training and recovery that, in 2–3 minutes, gives
 - `cmd/dev/`: local dev server, `go run ./cmd/dev` → http://127.0.0.1:8080 (frontend + API over a memory store)
 - `internal/repocheck/` (US-17): tests only, over the repository itself via git: `.gitignore` covers `mustIgnore`/`mustIgnoreBuild` and keeps `mustKeep`; no tracked file is ignored; a secret scan (`secretRules`: AWS keys, account IDs in ARNs, private keys, tokens, hard-coded credentials; AWS's documentation account IDs such as `123456789012` are allowed) over the files to commit and over every blob, path and message in the history (`forbiddenPath`: `.env*`, `samconfig.*`, keys, `*.pdf`, `.claude/`, `.aws-sam/` …); files over 1 MiB fail. Findings never print the matched text. `scripts/secret-scan.sh` runs them (and gitleaks if installed) before a push
 
-Every MVP story (US-01..US-17) is done; only the Later stories (US-18..US-21) are open. Check `docs/mvp-plan.md` for the planned order before starting a story.
+Every MVP story (US-01..US-17) is done; only the Later stories (US-18..US-21) are open. Check `docs/post-mvp-plan.md` for the planned order before starting a Later story.
 
 ## Commands
 

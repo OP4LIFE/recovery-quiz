@@ -3,7 +3,7 @@
 ## Scope
 
 **In:** US-01 to US-17 (see [user-stories.md](user-stories.md)).
-**Out (Later):** US-18 to US-21: going back to earlier answers, sharing results, i18n, rate limiting.
+**Out (Later):** US-18 to US-21: going back to earlier answers, sharing results, i18n, rate limiting. Their order: [post-mvp-plan.md](post-mvp-plan.md).
 
 ## Proposed stack
 

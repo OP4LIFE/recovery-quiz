@@ -14,6 +14,7 @@ Backend in **Go**, running **serverless on AWS**.
 | [../README.md](../README.md) | How to run and deploy it, the architecture, key decisions, unfinished parts |
 | [user-stories.md](user-stories.md) | All user stories with acceptance criteria and priority |
 | [mvp-plan.md](mvp-plan.md) | MVP scope, architecture, API, build order, definition of done |
+| [post-mvp-plan.md](post-mvp-plan.md) | The Later stories (US-18..US-21): build order and design decisions |
 
 ## MVP in one table
 

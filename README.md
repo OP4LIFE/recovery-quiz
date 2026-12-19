@@ -8,7 +8,7 @@ The backend is Go, running serverless on AWS (Lambda behind an API Gateway HTTP 
 
 **Contents:** [Demo](#demo) · [Run it locally](#run-it-locally) · [Deploy to AWS](#deploy-to-aws) · [Architecture](#architecture) · [API](#api) · [Key decisions](#key-decisions) · [Unfinished parts](#unfinished-parts) · [Deviations from the required tech](#deviations-from-the-required-tech)
 
-Planning documents: [docs/README.md](docs/README.md) (scope and personas), [docs/user-stories.md](docs/user-stories.md) (US-01..US-21 with acceptance criteria, ticked when done) and [docs/mvp-plan.md](docs/mvp-plan.md) (architecture, API, data model, scoring rules, build order).
+Planning documents: [docs/README.md](docs/README.md) (scope and personas), [docs/user-stories.md](docs/user-stories.md) (US-01..US-21 with acceptance criteria, ticked when done), [docs/mvp-plan.md](docs/mvp-plan.md) (architecture, API, data model, scoring rules, build order) and [docs/post-mvp-plan.md](docs/post-mvp-plan.md) (the order of the Later stories).
 
 ## Demo
 
