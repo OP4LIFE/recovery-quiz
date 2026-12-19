@@ -250,12 +250,12 @@ func TestUS21_AC2_CloudFrontSendsTheSharedValue(t *testing.T) {
 		}
 	}
 
-	// The value is a NoEcho parameter with no value in the repository, of a
-	// strength the template enforces; the empty fallback is the stack's own
-	// random ID, never a constant.
+	// The value is a NoEcho parameter with no value in the repository and
+	// no default, of a strength the template enforces: a deploy without one
+	// fails rather than fall back to anything derivable.
 	p := c.path(t, "Parameters", "OriginSecret")
-	if dig(p, "NoEcho") != "true" || dig(p, "Default") != "" {
-		t.Errorf("OriginSecret = %v, want NoEcho with an empty default", p)
+	if _, hasDefault := p.(map[string]any)["Default"]; dig(p, "NoEcho") != "true" || hasDefault {
+		t.Errorf("OriginSecret = %v, want NoEcho without a default", p)
 	}
 	pattern, _ := dig(p, "AllowedPattern").(string)
 	re, err := regexp.Compile(pattern)
@@ -263,7 +263,7 @@ func TestUS21_AC2_CloudFrontSendsTheSharedValue(t *testing.T) {
 		t.Fatalf("OriginSecret AllowedPattern: %v", err)
 	}
 	for v, want := range map[string]bool{
-		"":                             true,
+		"":                             false,
 		strings.Repeat("0a", 32):       true,
 		"guess":                        false,
 		strings.Repeat("0a", 16):       false,
@@ -273,10 +273,8 @@ func TestUS21_AC2_CloudFrontSendsTheSharedValue(t *testing.T) {
 			t.Errorf("OriginSecret pattern accepts %d chars = %v, want %v", len(v), !want, want)
 		}
 	}
-	fallback := []any{"HasOriginSecret", ref("OriginSecret"),
-		map[string]any{"Fn::Select": []any{"2", map[string]any{"Fn::Split": []any{"/", ref("AWS::StackId")}}}}}
-	if got := dig(secretEnv, "Fn::If"); !reflect.DeepEqual(got, fallback) {
-		t.Errorf("ORIGIN_SECRET = %v, want the parameter or the stack ID's random part", secretEnv)
+	if !reflect.DeepEqual(secretEnv, ref("OriginSecret")) {
+		t.Errorf("ORIGIN_SECRET = %v, want the OriginSecret parameter itself", secretEnv)
 	}
 
 	// scripts/deploy.sh generates it at deploy time and never prints it.

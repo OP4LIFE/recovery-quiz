@@ -521,10 +521,17 @@
         "text": "Start with two short, easy sessions a week, such as a brisk walk or a bike ride, and build up slowly."
       },
       {
+        "id": "lighter_weeks",
+        "area": "training",
+        "tags": [
+          "high_training_volume"
+        ],
+        "text": "Every few weeks, plan an easier week with fewer or shorter sessions, so the volume does not outrun your recovery."
+      },
+      {
         "id": "rest_days",
         "area": "training",
         "tags": [
-          "high_training_volume",
           "no_rest_days"
         ],
         "text": "Plan at least one full rest day a week; your body adapts to training while it rests."

@@ -62,13 +62,17 @@ func TestUS16_AC1_Deploy(t *testing.T) {
 	}
 	mustContain(t, "Deploy to AWS", deploy, "`"+stack[1]+"`", "sam delete --stack-name "+stack[1])
 
-	// Every template parameter is in the README's table, with its default.
+	// Every template parameter is in the README's table, with its default,
+	// or "required" for one without (OriginSecret, which deploy.sh supplies).
 	params := templateParameters(t)
 	if len(params) == 0 {
 		t.Fatal("no parameters found in template.yaml")
 	}
 	for _, p := range params {
 		row := "| `" + p.name + "` | `" + p.def + "` |"
+		if !p.hasDefault {
+			row = "| `" + p.name + "` | required |"
+		}
 		if !strings.Contains(deploy, row) {
 			t.Errorf("Deploy to AWS has no row %q for the template parameter %s", row, p.name)
 		}
@@ -305,7 +309,10 @@ func TestUS16_DocsIndexLinksToReadme(t *testing.T) {
 	mustContain(t, "docs/README.md", read(t, "docs/README.md"), "](../README.md)")
 }
 
-type parameter struct{ name, def string }
+type parameter struct {
+	name, def  string
+	hasDefault bool
+}
 
 // templateParameters reads the Parameters block of template.yaml.
 func templateParameters(t *testing.T) []parameter {
@@ -322,6 +329,7 @@ func templateParameters(t *testing.T) []parameter {
 			params = append(params, parameter{name: strings.TrimSuffix(strings.TrimSpace(l), ":")})
 		case in && strings.HasPrefix(strings.TrimSpace(l), "Default:") && len(params) > 0:
 			params[len(params)-1].def = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "Default:"))
+			params[len(params)-1].hasDefault = true
 		}
 	}
 	return params

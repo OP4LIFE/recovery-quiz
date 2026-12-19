@@ -14,6 +14,14 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # DynamoDB Local, so the store's conditional writes (the double-submit
+    # guard) are tested against DynamoDB itself, not only the memory store.
+    # The test uses fixed fake credentials: no AWS account is involved.
+    services:
+      dynamodb:
+        image: amazon/dynamodb-local
+        ports:
+          - 8000:8000
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,4 +45,5 @@ jobs:
           REQUIRE_NODE: "1"
           REQUIRE_BROWSER: "1"
           REQUIRE_GIT: "1"
+          DYNAMODB_ENDPOINT: http://localhost:8000
         run: go test ./... -count=1

@@ -35,7 +35,7 @@ Dependencies are soft: only US-20 → US-19 (shared text is localized) and US-18
 4. **Frontend:** a Back button on the question screen (and "Change answers" on the result) shows the previous question with the stored answer marked. `ClientQuestion` needs the given answer for that; it is the user's own answer, not a point or a tag, so the client view rule holds.
 
 **Built (done):** as planned, with these decisions made on the way:
-- Answers stay stored in the order given, so a US-12 repeat gets the response it got, unless a change in between opened a follow-up, which the repeat is then sent to (`TestRepeatAfterChangeGoesToTheGap`). A change can leave a gap (a follow-up the new value shows, before kept later answers); `ResumeRun` accepts a gap only where it is an open follow-up, never a skipped plain question. Scores and suggestions read the answers in quiz order, so a result never depends on the order answers were given or changed in, and v1's golden files are unchanged.
+- Answers stay stored in the order given, so a US-12 repeat gets the response it got, unless a change in between opened a follow-up, which the repeat is then sent to (`TestRepeatAfterChangeGoesToTheGap`). A change can leave a gap (a follow-up the new value shows, before kept later answers); `ResumeRun` accepts a gap only where it is an open follow-up, never a skipped plain question. Scores and suggestions read the answers in quiz order, so a result never depends on the order answers were given or changed in, and the golden files of the version then current (v1) were unchanged by US-18.
 - Back reads an answered question with `GET /sessions/{id}/answers/{questionId}`; every step carries `back`, the question before it. A `PUT` returns the step after the changed question: the next answered question (marked, so the user can step forward), or the question to answer now, or done.
 - The change route shares the answer route's throttle parameters (its own `RouteSettings` entry).
 
@@ -43,7 +43,7 @@ Dependencies are soft: only US-20 → US-19 (shared text is localized) and US-18
 
 ## US-20 — Slovenian and English
 
-**Constraint:** question texts live only in Go (US-10, `TestUS10`), and v1's golden files freeze the English texts. A language is presentation, never scoring.
+**Constraint:** question texts live only in Go (US-10, `TestUS10`), and the current version's golden files freeze the English texts. A language is presentation, never scoring.
 
 **Plan:**
 1. **Content (`quiz/content.go`):** every question text, option label, `Topic` and suggestion text gets a Slovenian version next to the English one; a test checks no text is missing in either language and that the Slovenian ones pass the same forbidden-word check. IDs, points and tags do not change, so results do not; the golden files stay English (the default language).

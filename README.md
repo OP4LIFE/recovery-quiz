@@ -37,7 +37,7 @@ Every requirement of the brief, and where to check it:
 | Simple frontend that works on a phone | [`web/`](web), checked in a headless browser at 360 px |
 | HIPAA notes | [What would change for real health data](#what-would-change-for-real-health-data-hipaa) |
 
-Everything above was done on the first day (US-01..US-17). On the second day I added four stories the brief does not ask for, each small and on top of a finished MVP:
+Everything above was done on the first day (US-01..US-17); on the second day a review changed some of it (scoring v2, below, and CI). The second day also added four stories the brief does not ask for, each small and on top of a finished MVP:
 
 - **Back and change an answer (US-18).** A quiz without Back is frustrating on a phone, and it was the hardest test of the "the server decides" design: changing an answer re-decides the branching and drops answers that no longer apply.
 - **Slovenian and English (US-20).** The audience is Slovenian. Results are computed in English and only the texts are swapped, so the language can never change a score.
@@ -123,7 +123,7 @@ PostgreSQL (RDS or Aurora) would have needed a VPC, connection management (RDS P
 
 ### Repeatable results
 
-A session stores only its answers, scoring version, language, lock version and expiry. The current question and the result are recomputed from the answers on every request, so they can never disagree with them. Scoring is deterministic (no randomness, clock or map order), each session keeps the scoring version it started with, and golden files freeze `v2`'s results, so a rule change needs a new version and old sessions are never silently re-scored.
+A session stores only its answers, scoring version, language, lock version and expiry. The current question and the result are recomputed from the answers on every request, so they can never disagree with them. Scoring is deterministic (no randomness, clock or map order), and golden files freeze `v2`'s results, so a rule change needs a new version. The version is a guard against silent re-scoring, not an archive: a build computes one version, and a session started under another is refused (`410`) and starts over. With sessions that live 24 hours, keeping old rules alive is not worth the code; for stored health data it would be, and the stored version is what makes that possible.
 
 ### Scoring in short
 
@@ -139,7 +139,7 @@ The scoring is a made-up model, as the brief allows, and has trade-offs I chose 
 
 Three layers, none of which needs the API to know who is calling:
 
-- **Throttles on the HTTP API**: 20 requests per second overall, and tighter limits on the routes that write. A flood gets a 429 from API Gateway before it costs a Lambda run or a write.
+- **Throttles on the HTTP API**: 20 requests per second overall, and tighter limits on the routes that write. A flood gets a 429 from API Gateway before it costs a Lambda run or a write. These limits are shared by every client: they cap cost, not fairness, so without the WAF rule below one client flooding the API makes everyone wait (the page says "too many requests", not "no connection").
 - **No way around CloudFront.** CloudFront adds a secret `X-Origin-Verify` header, and the function answers 403 to anything without it. The secret is generated at deploy time and never stored in the repository.
 - **Per-client limits at the edge, optional.** Only the edge sees the client's address, so a per-IP limit is an AWS WAF rule (`waf.yaml`). It is off by default because it bills monthly.
 
@@ -170,7 +170,7 @@ This quiz deliberately collects no personal data: anonymous answers, deleted aft
 ## Unfinished parts
 
 - **The per-client rate limit is built but not deployed:** `waf.yaml` is ready, but the live demo runs without it to keep its idle cost near zero.
-- **Continuous deployment:** [GitHub Actions](.github/workflows/test.yml) runs every check on each push, but deploying is still `scripts/deploy.sh` by hand, so no AWS credentials live in CI.
+- **Continuous deployment:** [GitHub Actions](.github/workflows/test.yml) runs every check on each push, DynamoDB Local included, but deploying is still `scripts/deploy.sh` by hand, so no AWS credentials live in CI.
 - **Not planned for the MVP:** a custom domain, alarms and dashboards.
 
 ## Deviations from the required tech
@@ -293,7 +293,7 @@ The template takes only parameters with defaults, never account IDs or keys:
 | `CreateSessionThrottleBurst` | `5` | Burst on `POST /sessions` |
 | `AnswerThrottleRate` | `10` | Steady requests per second on posting an answer, and separately on changing one |
 | `AnswerThrottleBurst` | `20` | Burst on answers, and on changes |
-| `OriginSecret` | `""` | The value CloudFront sends the API in `X-Origin-Verify` (`NoEcho`); `scripts/deploy.sh` generates it |
+| `OriginSecret` | required | The value CloudFront sends the API in `X-Origin-Verify` (`NoEcho`, 64 hex characters); `scripts/deploy.sh` generates it on the first deploy and SAM keeps it after. No default, so a deploy without one fails rather than fall back to a guessable value |
 | `WebAclArn` | `""` | An AWS WAF web ACL for the distribution (`waf.yaml`); empty for none |
 | `LogRetentionDays` | `14` | How long the Lambda's logs are kept |
 

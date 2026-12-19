@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ApiError, NETWORK_ERROR, SESSION_NOT_FOUND, createApi } from "../../../web/api.js";
+import { ApiError, NETWORK_ERROR, RATE_LIMITED, SESSION_NOT_FOUND, createApi } from "../../../web/api.js";
 
 // fakeFetch records every request and answers with the given responses.
 function fakeFetch(...responses) {
@@ -77,6 +77,19 @@ test("no connection, or a reply that is not JSON, is a network_error", async () 
     await assert.rejects(createApi(fetch).startSession(), (err) => {
       assert.ok(err instanceof ApiError);
       assert.equal(err.code, NETWORK_ERROR);
+      return true;
+    });
+  }
+});
+
+// US-21: API Gateway's throttle answers 429 with its own body; the user is
+// told to wait, not that the connection failed.
+test("a 429 without the API's code is rate_limited", async () => {
+  for (const reply of [{ status: 429, body: { message: "Too Many Requests" } }, { status: 429 }]) {
+    const fetch = fakeFetch(reply);
+    await assert.rejects(createApi(fetch).startSession(), (err) => {
+      assert.equal(err.status, 429);
+      assert.equal(err.code, RATE_LIMITED);
       return true;
     });
   }

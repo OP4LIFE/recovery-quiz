@@ -16,6 +16,11 @@ export class ApiError extends Error {
 
 export const NETWORK_ERROR = "network_error";
 
+// RATE_LIMITED is a 429 from API Gateway's throttles (US-21). Its body is
+// API Gateway's own, without the API's error code, so the status decides:
+// the user is asked to wait, not to check a connection that works.
+export const RATE_LIMITED = "rate_limited";
+
 // SESSION_NOT_FOUND is the API's code for an unknown, malformed or expired
 // session (US-04). It and RESULT_UNAVAILABLE are the only errors after which
 // a stored session ID is dropped.
@@ -61,14 +66,15 @@ export function createApi(fetchFn = globalThis.fetch.bind(globalThis), base = ""
     } catch {
       throw new ApiError(0, NETWORK_ERROR);
     }
+    const fallback = res.status === 429 ? RATE_LIMITED : NETWORK_ERROR;
     let reply;
     try {
       reply = await res.json();
     } catch {
-      throw new ApiError(res.status, NETWORK_ERROR);
+      throw new ApiError(res.status, fallback);
     }
     if (!res.ok) {
-      const code = reply && reply.error && typeof reply.error.code === "string" ? reply.error.code : NETWORK_ERROR;
+      const code = reply && reply.error && typeof reply.error.code === "string" ? reply.error.code : fallback;
       throw new ApiError(res.status, code);
     }
     return reply;

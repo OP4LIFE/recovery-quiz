@@ -51,14 +51,15 @@ Parameters:
   # US-21: CloudFront sends this value in the X-Origin-Verify header and the
   # function refuses every request without it, so the public execute-api URL
   # cannot be used to skip the edge. scripts/deploy.sh generates a random one
-  # and later deploys keep it; it is never in the repository. Left empty (a
-  # bare sam deploy), the stack's own ID suffix is used instead.
+  # and later deploys keep it; it is never in the repository. It has no
+  # default: a bare sam deploy without one fails instead of falling back to
+  # a value anyone who can read the stack could derive.
   OriginSecret:
     Type: String
-    Default: ""
     NoEcho: true
-    AllowedPattern: "^([0-9a-f]{64})?$"
-    Description: Shared value CloudFront sends to the API (64 hex characters, or empty for the stack-derived fallback).
+    AllowedPattern: "^[0-9a-f]{64}$"
+    ConstraintDescription: 64 lowercase hex characters, as scripts/deploy.sh generates.
+    Description: Shared value CloudFront sends to the API (64 hex characters).
   # US-21: optional per-client limit. The ARN of a CloudFront-scoped AWS WAF
   # web ACL (waf.yaml, deployed by scripts/deploy-waf.sh in the Region
   # CloudFront requires); empty means no WAF, which costs nothing.
@@ -73,7 +74,6 @@ Parameters:
     Description: Days to keep the API function's logs.
 
 Conditions:
-  HasOriginSecret: !Not [!Equals [!Ref OriginSecret, ""]]
   HasWebAcl: !Not [!Equals [!Ref WebAclArn, ""]]
 
 Resources:
@@ -119,10 +119,7 @@ Resources:
         Variables:
           TABLE_NAME: !Ref SessionsTable
           # Must equal the X-Origin-Verify header the distribution sends.
-          ORIGIN_SECRET: !If
-            - HasOriginSecret
-            - !Ref OriginSecret
-            - !Select [2, !Split ["/", !Ref AWS::StackId]]
+          ORIGIN_SECRET: !Ref OriginSecret
       # Exactly the calls internal/session/dynamo makes, on this table only.
       Policies:
         - Statement:
@@ -264,10 +261,7 @@ Resources:
             # CloudFront (and so through its limits). API origin only.
             OriginCustomHeaders:
               - HeaderName: X-Origin-Verify
-                HeaderValue: !If
-                  - HasOriginSecret
-                  - !Ref OriginSecret
-                  - !Select [2, !Split ["/", !Ref AWS::StackId]]
+                HeaderValue: !Ref OriginSecret
         DefaultCacheBehavior:
           TargetOriginId: web
           ViewerProtocolPolicy: redirect-to-https

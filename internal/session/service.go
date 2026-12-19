@@ -15,7 +15,7 @@ import (
 // its texts in that language. It is the body of POST /sessions and
 // GET /sessions/{id}:
 //
-//	{"sessionId":"...","language":"en","done":false,"question":{...},"progress":{"answered":0,"total":10}}
+//	{"sessionId":"...","language":"en","done":false,"question":{...},"progress":{"answered":0,"total":11}}
 type State struct {
 	SessionID string        `json:"sessionId"`
 	Language  quiz.Language `json:"language"`
@@ -53,7 +53,7 @@ func (s *Service) Start(ctx context.Context, lang quiz.Language) (State, error) 
 		return State{}, err
 	}
 	if !ValidID(id) {
-		return State{}, fmt.Errorf("generated session ID %q is malformed", id)
+		return State{}, errors.New("generated session ID is malformed")
 	}
 	sess := Session{
 		ID:             id,
@@ -80,7 +80,7 @@ func language(sess Session) (quiz.Language, error) {
 	}
 	l, err := quiz.ParseLanguage(string(sess.Language))
 	if err != nil {
-		return "", fmt.Errorf("session %s has an unusable language: %v", sess.ID, err)
+		return "", fmt.Errorf("session has an unusable language: %v", err)
 	}
 	return l, nil
 }
@@ -111,7 +111,7 @@ func (s *Service) Load(ctx context.Context, id string) (Session, *quiz.Run, erro
 		return Session{}, nil, fmt.Errorf("loading session: %v", err)
 	}
 	if sess.ID != id {
-		return Session{}, nil, fmt.Errorf("store returned session %q for %q", sess.ID, id)
+		return Session{}, nil, errors.New("store returned a different session than the one asked for")
 	}
 	if sess.Expired(s.Now()) {
 		return Session{}, nil, ErrNotFound
@@ -128,7 +128,7 @@ func (s *Service) Load(ctx context.Context, id string) (Session, *quiz.Run, erro
 	}
 	run, err := quiz.ResumeRun(s.Bank, sess.Answers)
 	if err != nil {
-		return Session{}, nil, fmt.Errorf("session %s has unusable answers: %v", id, err)
+		return Session{}, nil, fmt.Errorf("session has unusable answers: %v", err)
 	}
 	return sess, run, nil
 }

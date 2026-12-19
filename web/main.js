@@ -12,6 +12,7 @@ import { createSessionStore } from "./storage.js";
 // gets errorFallback.
 const messages = {
   network_error: "errorNetwork",
+  rate_limited: "errorRateLimited",
   internal_error: "errorInternal",
   invalid_option: "errorInvalidOption",
 };

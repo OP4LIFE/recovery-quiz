@@ -194,11 +194,12 @@ func TestUS14_NoHardCodedAccountIDsOrKeys(t *testing.T) {
 
 	// Account-specific values in the template come only from pseudo
 	// parameters; template parameters have defaults, so a deploy needs no
-	// input at all.
+	// input, except OriginSecret (US-21), which must never have a guessable
+	// one and which scripts/deploy.sh generates (us21_acceptance_test.go).
 	c := loadTemplate(t)
 	params, _ := c["Parameters"].(map[string]any)
 	for name, p := range params {
-		if dig(p, "Default") == nil {
+		if dig(p, "Default") == nil && name != "OriginSecret" {
 			t.Errorf("parameter %s has no default", name)
 		}
 	}

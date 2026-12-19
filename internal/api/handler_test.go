@@ -261,6 +261,39 @@ func TestHandlerCorruptSession(t *testing.T) {
 	if w.Code != http.StatusInternalServerError || errorCode(t, w) != CodeInternal {
 		t.Errorf("status %d %s, want 500 %s", w.Code, w.Body, CodeInternal)
 	}
+	assertLoggedWithoutID(t, s, id)
+}
+
+// A session with a language this build does not know is a 500 too, and its
+// cause is logged without the session ID either.
+func TestHandlerUnknownStoredLanguage(t *testing.T) {
+	s := newServer(t)
+	id := "5a2e8c1d-4b3f-4e6a-8d7c-9f0e1a2b3c4d"
+	err := s.store.Create(context.Background(), session.Session{
+		ID: id, Version: 1, ExpiresAt: s.now.Add(time.Hour), ScoringVersion: quiz.ScoringVersion, Language: "xx",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := s.do(t, http.MethodGet, "/sessions/"+id, "")
+	if w.Code != http.StatusInternalServerError {
+		t.Errorf("status %d %s, want 500", w.Code, w.Body)
+	}
+	assertLoggedWithoutID(t, s, id)
+}
+
+// assertLoggedWithoutID checks a 5xx was logged with its cause, and that the
+// session ID, the only key to a session, is nowhere in the logs (README:
+// "5xx causes, never session IDs").
+func assertLoggedWithoutID(t *testing.T, s *server, id string) {
+	t.Helper()
+	logs := s.logs.String()
+	if !strings.Contains(logs, "request failed") {
+		t.Errorf("the 500 was not logged: %q", logs)
+	}
+	if strings.Contains(logs, id) || strings.Contains(logs, id[:8]) {
+		t.Errorf("the logs contain the session ID: %s", logs)
+	}
 }
 
 // The session ID is the only key to a session, so it stays out of the logs.
