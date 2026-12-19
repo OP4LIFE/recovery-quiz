@@ -87,6 +87,15 @@
       <ul id="result-areas" class="areas" aria-labelledby="areas-title"></ul>
       <h3 id="suggestions-title" data-i18n="suggestionsTitle">What to work on</h3>
       <ol id="result-suggestions" class="suggestions" aria-labelledby="suggestions-title"></ol>
+      <!-- US-19: share, copy or print the result, all in the browser.
+           Share is shown only where the device has a share sheet; Copy is
+           disabled where there is no clipboard. -->
+      <div id="share-actions" class="share-actions" role="group" aria-labelledby="result-title">
+        <button id="share-button" class="secondary" type="button" data-i18n="share" hidden>Share</button>
+        <button id="copy-button" class="secondary" type="button" data-i18n="copy">Copy result</button>
+        <button id="print-button" class="secondary" type="button" data-i18n="print">Print or save as PDF</button>
+      </div>
+      <p id="share-status" class="notice share-status" role="status" hidden></p>
       <!-- US-18: back to the last question, to change answers. -->
       <button id="change-button" class="secondary" type="button" data-i18n="change" hidden>Change answers</button>
       <p id="result-error" class="error" role="alert" hidden></p>

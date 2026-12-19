@@ -5,6 +5,7 @@ import { createApi } from "./api.js";
 import { NOTICE_QUIZ_MOVED_ON, NOTICE_SESSION_EXPIRED, createApp } from "./app.js";
 import { pickLanguage, t } from "./i18n.js";
 import { resultView } from "./result.js";
+import { STATUS_KEYS, canCopy, canShare, copySummary, shareData, shareSummary } from "./share.js";
 import { createSessionStore } from "./storage.js";
 
 // The i18n keys of the API's error codes the page explains; any other code
@@ -43,6 +44,10 @@ const resultLabel = el("result-label");
 const resultAreas = el("result-areas");
 const resultSuggestions = el("result-suggestions");
 const changeButton = el("change-button");
+const shareButton = el("share-button");
+const copyButton = el("copy-button");
+const printButton = el("print-button");
+const shareStatus = el("share-status");
 const resultError = el("result-error");
 const languageButtons = [...el("language-switch").querySelectorAll("button[data-language]")];
 
@@ -108,6 +113,12 @@ function render(state) {
   backButton.disabled = state.busy;
   changeButton.hidden = !(state.screen === "result" && canGoBack);
   changeButton.disabled = state.busy;
+  // US-19: Share only where the device has a share sheet, Copy only where
+  // there is a clipboard; Print is the browser's, which saves as PDF.
+  shareButton.hidden = !canShare(navigator);
+  shareButton.disabled = state.busy;
+  copyButton.disabled = state.busy || !canCopy(navigator);
+  printButton.disabled = state.busy;
   resultError.hidden = !(state.screen === "result" && state.error);
   resultError.textContent = state.screen === "result" ? message(state) : "";
   if (state.screen === "question" && state.session && state.session.question) {
@@ -133,6 +144,7 @@ function renderResult(result, language) {
   }
   shownResult = result;
   shownResultLanguage = language;
+  showShareStatus(null);
   const view = resultView(result, language);
   resultTotal.textContent = view.total;
   resultLabel.textContent = view.label;
@@ -178,6 +190,25 @@ function renderResult(result, language) {
       return li;
     }),
   );
+}
+
+// showShareStatus says how sharing or copying went (US-19), or clears it.
+function showShareStatus(outcome) {
+  const key = STATUS_KEYS[outcome];
+  shareStatus.hidden = !key;
+  shareStatus.textContent = key ? t(shownLanguage, key) : "";
+}
+
+// sendSummary shares or copies (how: shareSummary or copySummary) the
+// summary of the result on the page. It runs in the browser alone: no
+// request is made, and only a title and text leave the page (US-19).
+async function sendSummary(how) {
+  const { screen, result, language } = app.state;
+  if (screen !== "result" || !result) {
+    return;
+  }
+  showShareStatus(null);
+  showShareStatus(await how(navigator, shareData(result, language)));
 }
 
 // shownStep identifies the step whose question is on the page: its options
@@ -231,6 +262,9 @@ startButton.addEventListener("click", () => app.start());
 resumeRetry.addEventListener("click", () => app.resume());
 backButton.addEventListener("click", () => app.back());
 changeButton.addEventListener("click", () => app.back());
+shareButton.addEventListener("click", () => sendSummary(shareSummary));
+copyButton.addEventListener("click", () => sendSummary(copySummary));
+printButton.addEventListener("click", () => window.print());
 // One listener for every option of every question: a tap answers with its
 // value. Retrying after an error is tapping an option again.
 options.addEventListener("click", (event) => {

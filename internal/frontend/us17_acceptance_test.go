@@ -219,7 +219,9 @@ func TestUS17_AC2_FullRunOnPhoneSizedScreen(t *testing.T) {
 			if questions < quiz.MinQuestions || questions > quiz.MaxQuestions {
 				t.Errorf("the live run asked %d questions, want %d–%d", questions, quiz.MinQuestions, quiz.MaxQuestions)
 			}
-			if n := len(w.Screens); n == 0 || w.Screens[0].Name != "start" || w.Screens[n-1].Name != "result" {
+			// The walk goes on from the result (back and forward again,
+			// US-18; sharing, US-19), so it ends on a result screen.
+			if n := len(w.Screens); n == 0 || w.Screens[0].Name != "start" || !strings.HasPrefix(w.Screens[n-1].Name, "result") {
 				t.Errorf("the run did not go from the start screen to the result: %d screens", n)
 			}
 		})

@@ -378,6 +378,22 @@ h3 {
   color: var(--accent-dark);
 }
 
+/* US-19: Share, Copy result and Print, side by side where they fit. */
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1.75rem 0 0;
+}
+
+.share-actions .secondary {
+  margin: 0;
+}
+
+.share-status {
+  margin: 1rem 0 0;
+}
+
 @media (min-width: 40rem) {
   main {
     padding-top: 4rem;
@@ -404,4 +420,46 @@ h3 {
   background: var(--bg);
   color: var(--muted);
   font-size: 0.9375rem;
+}
+
+/* US-19: the printed page (and "Save as PDF") is the result alone, black on
+   white: no buttons, switches, errors or notices, no card around it, and
+   no area, suggestion or medical note split across pages. The note stays
+   (US-09), in the page's language. */
+@media print {
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  main {
+    max-width: none;
+    padding: 0;
+  }
+
+  section {
+    padding: 0;
+    box-shadow: none;
+  }
+
+  button,
+  .languages,
+  .share-actions,
+  .error,
+  .notice {
+    display: none;
+  }
+
+  .area,
+  .suggestion,
+  .disclaimer {
+    break-inside: avoid;
+  }
+
+  .area-bar,
+  .out-of,
+  .because {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

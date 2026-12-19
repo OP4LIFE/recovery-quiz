@@ -16,6 +16,11 @@
 // From the result, it goes back (US-18): Change answers, then Back to the
 // first question, measuring each ("back n", n questions before it), then
 // taps the marked answers forward to the result again.
+//
+// On the result, it shares and copies the summary (US-19) through stand-ins
+// for the share sheet and the clipboard, records what they were handed and
+// whether any request left the page meanwhile, and measures the screen
+// again ("result shared").
 
 const params = new URLSearchParams(location.search);
 const pick = params.get("pick") || "first";
@@ -109,6 +114,43 @@ function choose(options) {
   }
 }
 
+// US-19: stand-ins for the device's share sheet and clipboard, so the walk
+// can see what the page hands them. main.js looks them up on every render
+// and click, so installing them before the result is enough.
+const handed = { shares: [], copies: [] };
+Object.defineProperty(navigator, "share", { configurable: true, value: async (data) => void handed.shares.push(data) });
+Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text) => void handed.copies.push(text) } });
+
+// requests is how many requests the page has made so far (fetch, XHR,
+// beacons, images…).
+const requests = () => performance.getEntriesByType("resource").length;
+
+// shareResult taps Share, then Copy result, and reports what was handed
+// over and how many requests were made meanwhile.
+async function shareResult() {
+  const before = requests();
+  const shareShown = shown($("share-button"));
+  $("share-button").click();
+  await until("the share sheet", () => handed.shares.length === 1);
+  $("copy-button").click();
+  await until("the copy", () => handed.copies.length === 1 && !$("share-status").hidden);
+  await sleep(200);
+  const data = handed.shares[0];
+  const kept = Object.keys(localStorage).map((k) => localStorage.getItem(k)).filter(Boolean);
+  const exposes = (s) => kept.some((v) => String(s).includes(v));
+  return {
+    shareShown,
+    keys: Object.keys(data).sort(),
+    title: data.title,
+    text: data.text,
+    copied: handed.copies[0],
+    status: $("share-status").textContent,
+    requests: requests() - before,
+    keptSession: kept.length > 0,
+    exposesSession: exposes(data.title) || exposes(data.text) || exposes(handed.copies[0]) || exposes(JSON.stringify(data)),
+  };
+}
+
 async function walk() {
   const screens = [];
   await until("the start screen", () => !$("start-screen").hidden && !$("start-button").disabled);
@@ -134,6 +176,10 @@ async function walk() {
   }
   await until("the result", () => $("result-total").textContent !== "" && $("result-areas").children.length > 0);
   screens.push(measure("result"));
+
+  // US-19: share and copy the summary.
+  const share = await shareResult();
+  screens.push(measure("result shared"));
 
   // US-18: Change answers, then Back to the first question.
   const atQuestion = (what) => until(what, () => !$("question-screen").hidden && $("options").children.length > 0 && !$("options").children[0].disabled && markedLabel() !== "");
@@ -162,7 +208,7 @@ async function walk() {
   }
   await until("the result again", () => $("result-total").textContent !== "" && !$("change-button").disabled);
   screens.push(measure("result again"));
-  return { pick, lang, screens };
+  return { pick, lang, screens, share };
 }
 
 function report(data) {

@@ -26,11 +26,11 @@
 | US-16 | Reviewer | A README that explains how to run it and why it was built this way | Done | MVP |
 | US-17 | Reviewer | A working demo, with no secrets in the repo | Done | MVP |
 | US-18 | Quiz | Go back and change an earlier answer | Done | Later |
-| US-19 | Results | Share or save my result | Not started | Later |
+| US-19 | Results | Share or save my result | Done | Later |
 | US-20 | Quiz | Use the quiz in Slovenian or English | Done | Later |
 | US-21 | System | Protect the API against abuse (rate limiting) | Done | Later |
 
-**Progress:** MVP 17 of 17 done · Later 3 of 4 started
+**Progress:** MVP 17 of 17 done · Later 4 of 4 started
 
 ---
 
@@ -136,9 +136,9 @@
 ### US-19 — Share or save the result · *Later*
 > As a **quiz taker**, I want to save or share my result.
 
-- [ ] The result screen lets me copy or share a short text summary (total, areas, suggestions, disclaimer line) in my language
-- [ ] The result screen prints cleanly, so it can be saved as a PDF
-- [ ] Sharing sends nothing to the server and never exposes the session ID
+- [x] The result screen lets me copy or share a short text summary (total, areas, suggestions, disclaimer line) in my language — *client-only (`web/share.js`): `summaryText` is made from `resultView` of the result the page holds, in the session's language, computing nothing: the total and label, each area's score, the suggestions and a "Not medical advice" line (`web/i18n.js`). Share opens the device's share sheet (Web Share API) and is shown only where there is one; Copy result writes the same text to the clipboard. Checked in Node against the API in both languages (`js/us19.test.js`) and in a headless browser at 360 px, where every layout walk shares and copies its result (`internal/frontend/us19_acceptance_test.go`)*
+- [x] The result screen prints cleanly, so it can be saved as a PDF — *Print or save as PDF opens the browser's Print; `@media print` in `styles.css` prints the result alone, black on white, without buttons, switches, errors or notices, with no area, suggestion or medical note split across pages. The CSS reader checks that nothing else is hidden*
+- [x] Sharing sends nothing to the server and never exposes the session ID — *`share.js` imports only the texts and the result view, and hands over a title and text, never a URL; in Node, sharing and copying a real result make no request, and in the browser no request leaves the page and nothing handed over holds the kept session ID*
 
 ---
 

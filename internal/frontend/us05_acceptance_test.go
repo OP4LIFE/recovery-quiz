@@ -59,8 +59,12 @@ func TestUS05_ResponsiveLayoutUsableAt360px(t *testing.T) {
 	}
 
 	// Mobile first: the base rules are the phone layout, and media queries
-	// only add room above the phone width.
+	// only add room above the phone width. The print layout (US-19) is the
+	// one other query: it never applies to a screen.
 	for _, r := range parseCSS(t, "styles.css") {
+		if r.media == "print" {
+			continue
+		}
 		if r.media != "" {
 			m := regexp.MustCompile(`^\(min-width:\s*([\d.]+)(px|rem|em)\)$`).FindStringSubmatch(r.media)
 			if m == nil {
@@ -269,6 +273,8 @@ type layoutWalk struct {
 	Lang    string         `json:"lang"`
 	Error   string         `json:"error"`
 	Screens []layoutScreen `json:"screens"`
+	// Share is what sharing the result handed over (US-19).
+	Share *layoutShare `json:"share"`
 }
 
 type layoutScreen struct {
@@ -294,6 +300,28 @@ type layoutScreen struct {
 	Language string   `json:"language"`
 	Title    string   `json:"title"`
 	Notes    []string `json:"notes"`
+}
+
+// layoutShare is what the walk saw when it tapped Share and then Copy
+// result on the result screen (US-19), through stand-ins for the share
+// sheet and the clipboard.
+type layoutShare struct {
+	// ShareShown: the Share button was on screen (the stand-in share sheet
+	// was there).
+	ShareShown bool `json:"shareShown"`
+	// Keys, Title and Text are what the share sheet was handed.
+	Keys  []string `json:"keys"`
+	Title string   `json:"title"`
+	Text  string   `json:"text"`
+	// Copied is what the clipboard was handed, Status the message shown.
+	Copied string `json:"copied"`
+	Status string `json:"status"`
+	// Requests is how many requests the page made meanwhile.
+	Requests int `json:"requests"`
+	// KeptSession: the page keeps a session ID; ExposesSession: it was in
+	// something handed over.
+	KeptSession    bool `json:"keptSession"`
+	ExposesSession bool `json:"exposesSession"`
 }
 
 // layoutResult is what the result screen shows below the total.

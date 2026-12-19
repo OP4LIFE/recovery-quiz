@@ -1,7 +1,8 @@
 // The page's own texts in every language the quiz is in (US-20). Questions,
 // answers and suggestions are not here: the server sends them in the
 // session's language. This file has only the page around them: the start
-// screen, buttons, headings, progress, errors and notices. The medical
+// screen, buttons, headings, progress, errors and notices, and the lines
+// the shared summary adds around the result (US-19). The medical
 // note (US-09) is not here: it is static in index.html, once per language.
 //
 // Static elements carry data-i18n="key" and main.js sets their text from
@@ -52,6 +53,13 @@ export const STRINGS = {
     areasTitle: "By area",
     suggestionsTitle: "What to work on",
     change: "Change answers",
+    share: "Share",
+    copy: "Copy result",
+    print: "Print or save as PDF",
+    shareHeadline: "My recovery score: {total}/100 ({label})",
+    shareNote: "Not medical advice: this quiz does not replace a doctor's advice.",
+    shareCopied: "Copied. Paste it wherever you want to keep or send it.",
+    shareFailed: "Couldn't copy here. Use Print to save it as a PDF instead.",
     progress: "Question {n} of {total}",
     because: "Because you answered:",
     errorNetwork: "We couldn't reach the server. Check your connection and try again.",
@@ -77,6 +85,13 @@ export const STRINGS = {
     areasTitle: "Po področjih",
     suggestionsTitle: "Na čem delati",
     change: "Spremeni odgovore",
+    share: "Deli",
+    copy: "Kopiraj rezultat",
+    print: "Natisni ali shrani kot PDF",
+    shareHeadline: "Moja ocena regeneracije: {total}/100 ({label})",
+    shareNote: "To ni zdravniški nasvet: kviz ne nadomešča nasveta zdravnika.",
+    shareCopied: "Kopirano. Prilepite ga, kamor ga želite shraniti ali poslati.",
+    shareFailed: "Kopiranje tu ni mogoče. Namesto tega ga z gumbom za tiskanje shranite kot PDF.",
     progress: "Vprašanje {n} od {total}",
     because: "Ker ste odgovorili:",
     errorNetwork: "Strežnika ni bilo mogoče doseči. Preverite povezavo in poskusite znova.",

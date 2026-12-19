@@ -195,6 +195,10 @@ PostgreSQL (RDS or Aurora) would have needed a VPC, connection management (RDS P
 
 The quiz is in English and Slovenian (the brief is Slovenian). The language is chosen on the start screen and sent once, in `POST /sessions`; it is stored with the session, so a reload stays in it. It is never taken from `Accept-Language`: the API reads no client headers (US-09), and an explicit choice can be tested. The Slovenian texts sit next to the English ones in `internal/quiz/content.go`, and are still only in Go. Scores and suggestions are computed exactly as before, then only their texts are swapped, so the language can never change a result, and v1's golden files did not change. The page's own texts are in `web/i18n.js`; the medical disclaimer stays static in `index.html`, once per language, and CSS shows the one in the page's language.
 
+### Sharing stays in the browser
+
+A result is shared or saved without the server (US-19): the result screen copies a short text summary (total, areas, suggestions and the medical note, in the session's language) or hands it to the device's share sheet, and Print saves the page as a PDF with a print layout. No share link: a link would need a second, read-only ID (the session ID can still change answers, US-18), its own route, expiry and a decision on how long anonymous results are kept. Nothing new is stored or sent, and the session ID never leaves the page.
+
 ### Derived state is never stored
 
 A session stores only its answers in order, the scoring version, its language, the lock version and the expiry. The current question, whether the quiz is finished and the result are recomputed from the answers on every request, so they can never disagree with them.
@@ -240,7 +244,6 @@ This quiz deliberately collects no personal data: anonymous answers, deleted aft
 
 ## Unfinished parts
 
-- **Later story, out of the MVP:** sharing or saving a result (US-19).
 - **The per-client rate limit is built but not deployed:** `waf.yaml` is ready, but the live demo runs without it to keep its idle cost near zero.
 - **Not planned for the MVP:** a CI/CD pipeline (tests and `scripts/deploy.sh` run by hand), a custom domain, alarms and dashboards.
 

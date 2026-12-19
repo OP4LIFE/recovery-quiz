@@ -63,7 +63,7 @@ Dependencies are soft: only US-20 → US-19 (shared text is localized) and US-18
 
 ## US-19 — Share or save the result
 
-**Decision first:** keep it client-only, or add a share link.
+**Decision first:** keep it client-only, or add a share link. *Decided: client-only (`web/share.js`).*
 - **Client-only (recommended):** "Copy result" / Web Share API with a short text summary (total, areas, suggestions, disclaimer line), and a print stylesheet so "Save as PDF" works. No new data, no new route, no privacy question. Lost after the session expires unless saved, which is the point of saving.
 - **Share link:** a read-only snapshot under a separate random ID (`GET /results/{shareId}`, its own CloudFront behavior and IAM), never the session ID, which can still change answers (US-18). It needs its own TTL, the scoring version, and a decision on how long anonymous results are kept. Only if a link is really needed.
 
