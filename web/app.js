@@ -18,7 +18,7 @@
 //   result    the finished quiz's result from the server, or null
 //   answering the option value being sent, or null
 
-import { NETWORK_ERROR, SESSION_NOT_FOUND } from "./api.js";
+import { NETWORK_ERROR, RESULT_UNAVAILABLE, SESSION_NOT_FOUND } from "./api.js";
 import { DEFAULT_LANGUAGE, isLanguage } from "./i18n.js";
 import { noSessionStore } from "./storage.js";
 
@@ -203,12 +203,25 @@ export function createApp({ api, render, sessions = noSessionStore, language = D
     return session && isLanguage(session.language) ? session.language : state.language;
   }
 
-  // fail records a failed request. An unknown or expired session is dropped
-  // and the quiz starts over with a notice (US-04); anything else keeps the
-  // session, shows the error and lets the user retry, with patch applied.
+  // restart leaves a finished quiz for the start screen, in the same
+  // language, where the language can be switched again. The kept session ID
+  // is dropped, so a reload does not bring the old result back; the session
+  // itself expires on the server. Nothing is sent.
+  function restart() {
+    if (state.busy || state.screen !== "result") {
+      return;
+    }
+    sessions.clear();
+    set(initialState(state.language));
+  }
+
+  // fail records a failed request. An unknown or expired session, or one of
+  // a retired scoring version, is dropped and the quiz starts over with a
+  // notice (US-04); anything else keeps the session, shows the error and
+  // lets the user retry, with patch applied.
   function fail(err, patch) {
     const code = errorCode(err);
-    if (code === SESSION_NOT_FOUND) {
+    if (code === SESSION_NOT_FOUND || code === RESULT_UNAVAILABLE) {
       sessions.clear();
       set({ ...initialState(state.language), notice: NOTICE_SESSION_EXPIRED });
     } else {
@@ -222,6 +235,7 @@ export function createApp({ api, render, sessions = noSessionStore, language = D
     resume,
     answer,
     back,
+    restart,
     get state() {
       return state;
     },

@@ -1,6 +1,6 @@
 # Recovery Quiz
 
-A short web quiz on training and recovery. In 2–3 minutes an anonymous user answers 8–11 questions about sleep, training, wellbeing and stress, and gets an overall score from 0 to 100, a score for each area and 2–3 suggestions, each showing which answers led to it.
+A short web quiz on training and recovery. In 2–3 minutes an anonymous user answers 8–12 questions about sleep, training, wellbeing and stress, and gets an overall score from 0 to 100, a score for each area and 2–3 suggestions, each showing which answers led to it.
 
 The backend is Go, running serverless on AWS (Lambda behind an API Gateway HTTP API, sessions in DynamoDB), deployed with AWS SAM. The frontend is a static page on S3 behind CloudFront.
 
@@ -8,9 +8,9 @@ The backend is Go, running serverless on AWS (Lambda behind an API Gateway HTTP 
 
 The README has two parts. The first is for reviewing the project; the second, [Maintenance](#maintenance), is for working on it and can be skipped.
 
-**Reviewing:** [Demo](#demo) · [Run it locally](#run-it-locally) · [Architecture](#architecture) · [API](#api) · [Key decisions](#key-decisions) · [Unfinished parts](#unfinished-parts) · [Deviations from the required tech](#deviations-from-the-required-tech) · [Time spent](#time-spent)
+**Reviewing:** [Demo](#demo) · [Scope](#scope-the-brief-and-beyond) · [Run it locally](#run-it-locally) · [Architecture](#architecture) · [API](#api) · [Key decisions](#key-decisions) · [Unfinished parts](#unfinished-parts) · [Deviations from the required tech](#deviations-from-the-required-tech) · [Time spent](#time-spent) · [How I used AI](#how-i-used-ai)
 
-**Maintaining:** [Tests in detail](#tests-in-detail) · [Deploy to AWS](#deploy-to-aws)
+**Maintaining:** [Code layout](#code-layout) · [Tests in detail](#tests-in-detail) · [Deploy to AWS](#deploy-to-aws)
 
 Planning documents: [docs/README.md](docs/README.md) (scope and personas), [docs/user-stories.md](docs/user-stories.md) (US-01..US-21 with acceptance criteria, ticked when done), [docs/mvp-plan.md](docs/mvp-plan.md) (architecture, API, data model, scoring rules, build order) and [docs/post-mvp-plan.md](docs/post-mvp-plan.md) (the order of the Later stories).
 
@@ -19,6 +19,32 @@ Planning documents: [docs/README.md](docs/README.md) (scope and personas), [docs
 **Live:** [https://d2agid1w5wqfvd.cloudfront.net](https://d2agid1w5wqfvd.cloudfront.net)
 
 It is made for a phone: open it on one, or in a desktop browser's device toolbar at 360 px wide. No account is needed, and a session is deleted after 24 hours. The site is the `recovery-quiz` stack in eu-north-1, deployed with `scripts/deploy.sh` and checked with `scripts/smoke.sh`; a test (`LIVE_DEMO=1`, see [Tests in detail](#tests-in-detail)) checks that it serves this commit.
+
+## Scope: the brief and beyond
+
+Every requirement of the brief, and where to check it:
+
+| The brief asks for | Where it is |
+|---|---|
+| 8–12 questions on sleep, training, wellbeing and stress, no registration | 12 questions in [`content.go`](internal/quiz/content.go); a path has 8, 11 or 12 of them (`TestUS03_EveryPathHas8To12Questions` walks every path) |
+| At least one question that depends on an earlier answer | Four follow-ups of "training sessions per week": rest days (4+ sessions); intensity, recovery routine and soreness after training (any training) |
+| Score 0–100, a score per area, 2–3 suggestions with the answers behind each | [`score.go`](internal/quiz/score.go), [`suggest.go`](internal/quiz/suggest.go); every suggestion lists "because you answered …" |
+| General habits only, not medical advice, no personal data | Content rules checked by tests on every text; the disclaimer on the start and result screens (`TestUS09_*`); no client headers read |
+| Go on Lambda + API Gateway, storage of my choice with reasons, IaC | [`cmd/api`](cmd/api), DynamoDB ([why](#why-dynamodb)), [`template.yaml`](template.yaml) (SAM) |
+| Server-side question choice, answer checks, repeatable results | [`run.go`](internal/quiz/run.go) decides the next question from the stored answers; golden files freeze the results ([Repeatable results](#repeatable-results)) |
+| Survives a refresh, a double-sent answer and invalid input | `TestUS04_*`, `TestUS12_*` (including concurrent requests), `TestUS11_*` |
+| Tests for scoring and branching | `TestUS15_ScoringCases` (hand-worked scores), `TestUS15_Branching` (the exact question sequence of every path), plus unit tests per file |
+| Simple frontend that works on a phone | [`web/`](web), checked in a headless browser at 360 px |
+| HIPAA notes | [What would change for real health data](#what-would-change-for-real-health-data-hipaa) |
+
+Everything above was done on the first day (US-01..US-17). On the second day I added four stories the brief does not ask for, each small and on top of a finished MVP:
+
+- **Back and change an answer (US-18).** A quiz without Back is frustrating on a phone, and it was the hardest test of the "the server decides" design: changing an answer re-decides the branching and drops answers that no longer apply.
+- **Slovenian and English (US-20).** The audience is Slovenian. Results are computed in English and only the texts are swapped, so the language can never change a score.
+- **Share, copy or print the result (US-19).** Done entirely in the browser, so nothing new is stored.
+- **Rate limiting (US-21).** A public demo with a write per tap needs a cost guard: API Gateway throttles, and a secret header so the API cannot be called around CloudFront.
+
+With only the brief's few hours, I would stop after US-17. The order the extras were built in, and why, is in [docs/post-mvp-plan.md](docs/post-mvp-plan.md).
 
 ## Run it locally
 
@@ -55,34 +81,16 @@ flowchart LR
 ```
 
 - **One origin.** CloudFront serves the static files from a private S3 bucket (read through Origin Access Control) and sends every `/sessions*` request to the HTTP API. The page calls the API with relative URLs, so there is no CORS and no API URL to inject at build time.
-- **One Lambda, one router.** The HTTP API's `$default` route sends everything to the function; the two routes that write are declared as well, only so they can have their own throttles. The Go `net/http` router in the Lambda decides everything, so the same handler runs locally (`cmd/dev`) and in AWS (`cmd/api`, through a small API Gateway v2 adapter).
+- **One Lambda, one router.** The HTTP API's `$default` route sends everything to the function; the three routes that write (`POST /sessions`, `POST` answers, `PUT` answer) are declared as well, only so they can have their own throttles. The Go `net/http` router in the Lambda decides everything, so the same handler runs locally (`cmd/dev`) and in AWS (`cmd/api`, through a small API Gateway v2 adapter).
 - **The question bank and the scoring rules are compiled into the binary.** DynamoDB holds only each session's answers.
 
 ### A request, step by step
 
-1. **Start:** `POST /sessions` creates a session: a random UUID, an empty answer list, the scoring version (`v1`), the language chosen on the start screen (`en` or `sl`), a version number for locking and an expiry 24 hours ahead. The response is the first question, in that language. The browser keeps only the session ID, in `localStorage`.
+1. **Start:** `POST /sessions` creates a session: a random UUID, an empty answer list, the scoring version (`v2`), the language chosen on the start screen (`en` or `sl`), a version number for locking and an expiry 24 hours ahead. The response is the first question, in that language. The browser keeps only the session ID, in `localStorage`.
 2. **Answer:** `POST /sessions/{id}/answers` with `{questionId, value}`. The Lambda reads the session, replays its answers through the quiz rules to find the current question, checks the answer, and stores the new answer list with a conditional `UpdateItem` on the version it read. The response is the next question, which may be a follow-up that only some answers unlock.
 3. **Refresh:** on load the page sends `GET /sessions/{id}` with the kept ID and continues at the server's current question, or shows the result.
 4. **Back and change:** `GET /sessions/{id}/answers/{questionId}` shows an earlier question with the answer given, and `PUT` on the same path changes it. The branching is decided again, so answers to follow-ups that no longer apply are dropped.
 5. **Result:** `GET /sessions/{id}/result` recomputes the scores and suggestions from the stored answers, with the session's scoring version.
-
-### Code layout
-
-| Path | What it holds |
-|---|---|
-| `internal/quiz/` | The domain core, standard library only: questions, branching, validation, scoring, suggestions, scoring versions and golden files |
-| `internal/session/` | Anonymous sessions: the `Store` interface, an in-memory store and the `Service` (start, load, answer with compare-and-set, result) |
-| `internal/session/storetest/` | The contract every `Store` must pass |
-| `internal/session/dynamo/` | The DynamoDB `Store` (AWS SDK v2) |
-| `internal/api/` | HTTP transport: strict request decoding, error codes, the `net/http` handler |
-| `internal/frontend/` | Serves `web/` and the API on one origin; the frontend's tests (Node and headless browser) |
-| `internal/repocheck/` | Repository checks: `.gitignore`, secret scan over the files and the whole history |
-| `internal/readmecheck/` | Checks that this README stays in step with the code |
-| `cmd/api/` | The Lambda entry point and API Gateway adapter; tests that keep `template.yaml` in step with the code |
-| `cmd/dev/` | The local dev server |
-| `web/` | The static frontend: plain ES modules, no build step |
-| `template.yaml` | The SAM stack |
-| `scripts/` | `deploy.sh`, `smoke.sh`, `secret-scan.sh` |
 
 ## API
 
@@ -113,21 +121,19 @@ The question bank, the branching, answer validation and scoring live only in Go.
 
 PostgreSQL (RDS or Aurora) would have needed a VPC, connection management (RDS Proxy) and a cleanup job, for one table with one key. S3 has no per-object expiry finer than a day and would rewrite a whole object for each answer.
 
-### Two languages, one result
-
-The quiz is in English and Slovenian. The language is chosen on the start screen and stored with the session, never taken from `Accept-Language`, because the API reads no client headers. Results are computed in English and only their texts are swapped afterwards, so the language can never change a result.
-
-### Sharing stays in the browser
-
-The result screen copies a text summary or hands it to the device's share sheet, and Print saves it as a PDF. There is no share link: the session ID can still change answers, so a link would need a second, read-only ID and its own expiry. Nothing new is stored or sent.
-
 ### Repeatable results
 
-A session stores only its answers, scoring version, language, lock version and expiry. The current question and the result are recomputed from the answers on every request, so they can never disagree with them. Scoring is deterministic (no randomness, clock or map order), each session keeps the scoring version it started with, and golden files freeze `v1`'s results, so a rule change needs a new version and old sessions are never silently re-scored.
+A session stores only its answers, scoring version, language, lock version and expiry. The current question and the result are recomputed from the answers on every request, so they can never disagree with them. Scoring is deterministic (no randomness, clock or map order), each session keeps the scoring version it started with, and golden files freeze `v2`'s results, so a rule change needs a new version and old sessions are never silently re-scored.
 
 ### Scoring in short
 
 An area's score is the points earned over the most points possible on the questions the user was actually asked, as 0–100. The total is the equal-weight average of the four rounded area scores, rounded half up. Suggestions are tag rules on answers, ranked weakest area first, 2–3 per result, each quoting the answers that triggered it. The details are in [docs/mvp-plan.md](docs/mvp-plan.md#quiz-content-to-design-first).
+
+The scoring is a made-up model, as the brief allows, and has trade-offs I chose knowingly:
+
+- **Equal area weights.** There is no evidence in the quiz that one area matters more, and equal weights are easy to explain.
+- **A short path is scored on fewer answers.** Someone who does not train answers only one training question ("None", 1 of 3 points), so their training score is always 33. That is on purpose for a recovery quiz: no exercise at all is a habit worth a suggestion. Training 6+ times a week also scores 0 on that question, because it is the volume most likely to outrun recovery.
+- **Changing any of this needs a new scoring version.** That happened once: v2 asks about soreness only of people who train (v1 asked everyone about soreness "after training") and adds a mood question. A session still open under v1 is told its result is no longer available and starts over; it is never re-scored with v2.
 
 ### Rate limiting
 
@@ -141,9 +147,12 @@ Three layers, none of which needs the API to know who is calling:
 
 No account, no name, no e-mail, no age. The API never reads the client's address, user agent or cookies (a source scan fails if it starts to), the session ID stays out of logs, and the HTTP API has no access logs because paths carry session IDs. The optional WAF keeps no sampled requests, for the same reason.
 
-### A small frontend
+### Smaller decisions
 
-Plain HTML, CSS and ES modules with no build step or npm packages, so the deploy uploads the `web/` folder as it is. The state lives in a DOM-free module that Node's built-in test runner tests against the real Go API; the layout is checked in a headless browser at 360 px.
+- **Two languages, one result.** English and Slovenian, chosen on the start screen and stored with the session, never taken from `Accept-Language` (the API reads no client headers). Results are computed in English and only their texts are swapped, so the language can never change a score. To switch language mid-quiz, Start again.
+- **Sharing stays in the browser.** Share, Copy and Print (to PDF) hand over a text summary. There is no share link: the session ID can still change answers, so a link would need a second, read-only ID.
+- **A small frontend.** Plain HTML, CSS and ES modules with no build step or npm packages; the state lives in a DOM-free module tested with Node against the real Go API, and the layout in a headless browser at 360 px.
+- **Ready for a mobile app.** The API is JSON with the session ID in the path, with no cookies or browser-only parts, so a React Native or Flutter app could use it as it is through the same CloudFront URL, keeping the ID in secure storage. The rules stay in Go, so web and app can never disagree on a score.
 
 ### What would change for real health data (HIPAA)
 
@@ -161,7 +170,8 @@ This quiz deliberately collects no personal data: anonymous answers, deleted aft
 ## Unfinished parts
 
 - **The per-client rate limit is built but not deployed:** `waf.yaml` is ready, but the live demo runs without it to keep its idle cost near zero.
-- **Not planned for the MVP:** a CI/CD pipeline (tests and `scripts/deploy.sh` run by hand), a custom domain, alarms and dashboards.
+- **Continuous deployment:** [GitHub Actions](.github/workflows/test.yml) runs every check on each push, but deploying is still `scripts/deploy.sh` by hand, so no AWS credentials live in CI.
+- **Not planned for the MVP:** a custom domain, alarms and dashboards.
 
 ## Deviations from the required tech
 
@@ -171,11 +181,43 @@ One change from the original plan, not from the brief: the plan had the frontend
 
 ## Time spent
 
-About 4 hours, on 18 December 2026. This is measured from the commit history: the first commit was at 15:45 and the last at 19:51 (27 commits, no gap longer than 45 minutes). It leaves out the time before the first commit, spent reading the brief and drafting the plan.
+About 8 hours over two afternoons, measured from the commit timestamps (`git log --date=iso`), which leave out the reading and planning before each day's first commit:
+
+- **18 December 2026, about 4 hours** (first commit 15:45, last 19:56): everything the brief asks for, US-01..US-17, deployed and linked above.
+- **19 December 2026, about 4 hours** (from 15:21): the stories beyond the brief, US-18..US-21 (see [Scope](#scope-the-brief-and-beyond)), and a review pass over the README and code.
+
+## How I used AI
+
+The brief allows AI tools; I built this with Claude Code, and that is why there are far more lines of tests (about 14,000) than of code (about 3,700). The workflow:
+
+1. **Plan before code.** The brief became user stories with acceptance criteria ([docs/user-stories.md](docs/user-stories.md)) and a build order ([docs/mvp-plan.md](docs/mvp-plan.md)), before the first line of Go.
+2. **One acceptance test per criterion.** Each story has a `usNN_acceptance_test.go` with one test per criterion, against the real question bank, so "done" means a test says so, not that the code looks right.
+3. **Rules the AI cannot quietly break.** [`CLAUDE.md`](CLAUDE.md) holds the project's rules, and the important ones are tests too: the quiz core may import only an allowlist and never iterates a map (determinism); golden files fail on any change to a result; the README, the SAM template and the code are checked against each other; a secret scan runs over the whole history.
+4. **Small steps.** A branch per story with small commits, squashed into one commit on `main` once `go vet`, `gofmt` and every test pass.
+
+The design decisions in [Key decisions](#key-decisions) are mine to defend: the server replaying answers instead of storing the current question, the compare-and-set write for double submits, one origin through CloudFront, and DynamoDB over PostgreSQL.
 
 ## Maintenance
 
 For working on the project and running the live stack. Nothing here is needed to review it.
+
+### Code layout
+
+| Path | What it holds |
+|---|---|
+| `internal/quiz/` | The domain core, standard library only: questions, branching, validation, scoring, suggestions, scoring versions and golden files |
+| `internal/session/` | Anonymous sessions: the `Store` interface, an in-memory store and the `Service` (start, load, answer with compare-and-set, result) |
+| `internal/session/storetest/` | The contract every `Store` must pass |
+| `internal/session/dynamo/` | The DynamoDB `Store` (AWS SDK v2) |
+| `internal/api/` | HTTP transport: strict request decoding, error codes, the `net/http` handler |
+| `internal/frontend/` | Serves `web/` and the API on one origin; the frontend's tests (Node and headless browser) |
+| `internal/repocheck/` | Repository checks: `.gitignore`, secret scan over the files and the whole history |
+| `internal/readmecheck/` | Checks that this README stays in step with the code |
+| `cmd/api/` | The Lambda entry point and API Gateway adapter; tests that keep `template.yaml` in step with the code |
+| `cmd/dev/` | The local dev server |
+| `web/` | The static frontend: plain ES modules, no build step |
+| `template.yaml` | The SAM stack |
+| `scripts/` | `deploy.sh`, `smoke.sh`, `secret-scan.sh` |
 
 ### Tests in detail
 

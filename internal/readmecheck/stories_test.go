@@ -52,12 +52,12 @@ func TestStorySummaryStatus(t *testing.T) {
 			t.Errorf("%s: Status is %q, want %q (%d of %d criteria ticked)", id, got, want, ticked[id], ticked[id]+open[id])
 		}
 		total[priority]++
-		if (priority == "MVP" && want == "Done") || (priority == "Later" && want != "Not started") {
+		if want == "Done" {
 			done[priority]++
 		}
 	}
 
-	progress := fmt.Sprintf("**Progress:** MVP %d of %d done · Later %d of %d started",
+	progress := fmt.Sprintf("**Progress:** MVP %d of %d done · Later %d of %d done",
 		done["MVP"], total["MVP"], done["Later"], total["Later"])
 	if !strings.Contains(doc, "\n"+progress+"\n") {
 		t.Errorf("docs/user-stories.md has no line %q under the summary", progress)

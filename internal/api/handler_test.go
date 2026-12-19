@@ -251,7 +251,7 @@ func TestHandlerCorruptSession(t *testing.T) {
 	s := newServer(t)
 	id := "3f1c2b9a-7d4e-4a6b-9c8d-0e1f2a3b4c5d"
 	err := s.store.Create(context.Background(), session.Session{
-		ID: id, Version: 1, ExpiresAt: s.now.Add(time.Hour),
+		ID: id, Version: 1, ExpiresAt: s.now.Add(time.Hour), ScoringVersion: quiz.ScoringVersion,
 		Answers: []quiz.Answer{{QuestionID: "sleep_hours", Value: "not_an_option"}},
 	})
 	if err != nil {

@@ -288,3 +288,29 @@ func TestAfter(t *testing.T) {
 		t.Errorf("After(unanswered) error = %v, want ErrNotAnswered", err)
 	}
 }
+
+// A repeat of an answer given before a change gets the step those answers
+// lead to now, not the one it got then: the change opened a gap (f1) that
+// must be answered first, so that is where a retried request must go.
+func TestRepeatAfterChangeGoesToTheGap(t *testing.T) {
+	bank := chainBank(t)
+	r := resumed(t, bank, ans("q1", "b", "q2", "a", "f3", "b")...)
+	then := r.Answers()[:2]
+	beforeChange, _, err := (&Run{bank: bank, answers: then}).Repeat("q2", "a")
+	if err != nil || beforeChange.Question == nil || beforeChange.Question.ID != "f3" {
+		t.Fatalf("before the change, Repeat(q2) = %+v, %v; want the f3 step", beforeChange, err)
+	}
+	if err := r.Change("q1", "a"); err != nil {
+		t.Fatal(err)
+	}
+	step, repeat, err := r.Repeat("q2", "a")
+	if err != nil || !repeat {
+		t.Fatalf("Repeat(q2) = %v, %v; want a repeat", repeat, err)
+	}
+	if step.Question == nil || step.Question.ID != "f1" {
+		t.Errorf("Repeat(q2) after the change = %+v, want the f1 step (the gap)", step)
+	}
+	if !reflect.DeepEqual(step, r.Step()) {
+		t.Errorf("Repeat(q2) = %+v, want the current step %+v", step, r.Step())
+	}
+}

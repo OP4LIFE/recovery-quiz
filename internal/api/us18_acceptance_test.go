@@ -110,12 +110,12 @@ func TestUS18_ChangeReevaluatesBranching(t *testing.T) {
 		}
 		for _, a := range s.stored(t, id).Answers {
 			switch a.QuestionID {
-			case "rest_days", "training_intensity", "recovery_routine":
+			case "rest_days", "training_intensity", "recovery_routine", "muscle_soreness":
 				t.Errorf("%s kept after changing to no training", a.QuestionID)
 			}
 		}
-		if got := len(s.stored(t, id).Answers); got != len(answers)-3 {
-			t.Errorf("%d answers kept, want %d", got, len(answers)-3)
+		if got := len(s.stored(t, id).Answers); got != len(answers)-4 {
+			t.Errorf("%d answers kept, want %d", got, len(answers)-4)
 		}
 	})
 }

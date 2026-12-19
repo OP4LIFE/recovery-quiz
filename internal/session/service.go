@@ -119,6 +119,13 @@ func (s *Service) Load(ctx context.Context, id string) (Session, *quiz.Run, erro
 	if _, err := language(sess); err != nil {
 		return Session{}, nil, err
 	}
+	// A session of a retired scoring version may hold answers today's bank
+	// no longer accepts (v1 asked everyone about soreness after training),
+	// and its result can never be computed. It is refused before ResumeRun,
+	// as a 410 the client starts over from, never a 500.
+	if sess.ScoringVersion != quiz.ScoringVersion {
+		return Session{}, nil, fmt.Errorf("%w: %q", quiz.ErrUnsupportedScoringVersion, sess.ScoringVersion)
+	}
 	run, err := quiz.ResumeRun(s.Bank, sess.Answers)
 	if err != nil {
 		return Session{}, nil, fmt.Errorf("session %s has unusable answers: %v", id, err)

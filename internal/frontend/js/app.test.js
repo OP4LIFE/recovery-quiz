@@ -518,3 +518,47 @@ test("an expired session on Back or a change starts over with the notice", async
   assert.equal(change.sessions.id, null);
   assert.deepEqual(change.app.state, { ...initialState(), notice: NOTICE_SESSION_EXPIRED });
 });
+
+test("Start again on the result drops the kept session and shows the start screen in the same language", async () => {
+  const sl = { ...atEnd, language: "sl" };
+  const { app, calls, sessions } = await loopSetup({ getResult: async () => result }, sl);
+  assert.equal(app.state.screen, "result");
+  assert.equal(app.state.language, "sl");
+  calls.length = 0;
+  app.restart();
+  assert.deepEqual(calls, [], "nothing is sent");
+  assert.equal(sessions.id, null, "a reload no longer brings the old result back");
+  assert.deepEqual(app.state, initialState("sl"));
+  app.setLanguage("en");
+  assert.equal(app.state.language, "en", "the language can be switched again");
+});
+
+test("Start again does nothing while busy or off the result screen", async () => {
+  const { app, sessions } = await loopSetup({});
+  assert.equal(app.state.screen, "question");
+  app.restart();
+  assert.equal(app.state.screen, "question");
+  assert.equal(sessions.id, keptId);
+
+  const reply = deferred();
+  const atResult = await loopSetup({ getResult: async () => result, getAnswer: () => reply.promise }, atEndBack);
+  const pending = atResult.app.back();
+  atResult.app.restart();
+  assert.equal(atResult.sessions.id, keptId, "a tap while Back is in flight does nothing");
+  reply.resolve(reviewQ2);
+  await pending;
+});
+
+test("a session of a retired scoring version is dropped and the quiz starts over with the notice", async () => {
+  const retired = () => Promise.reject(new ApiError(410, "result_unavailable"));
+  for (const api of [{ getSession: retired }, { getSession: async () => finished, getResult: retired }]) {
+    const { app, sessions } = resumeSetup(api);
+    await app.resume();
+    assert.equal(sessions.id, null, "the kept ID is dropped");
+    assert.deepEqual(app.state, { ...initialState(), notice: NOTICE_SESSION_EXPIRED });
+  }
+  const { app, sessions } = await loopSetup({ answer: () => Promise.reject(new ApiError(410, "result_unavailable")) });
+  await app.answer("a");
+  assert.equal(sessions.id, null);
+  assert.deepEqual(app.state, { ...initialState(), notice: NOTICE_SESSION_EXPIRED });
+});

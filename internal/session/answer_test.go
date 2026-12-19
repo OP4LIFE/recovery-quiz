@@ -295,3 +295,39 @@ func TestResultUsesStoredScoringVersion(t *testing.T) {
 		t.Errorf("Result of a v0 session: %v, want ErrUnsupportedScoringVersion", err)
 	}
 }
+
+// A session of a retired scoring version is refused on every request, before
+// its answers are replayed: today's bank may not accept them (v1's soreness
+// answer of someone who does not train), and that must be a 410 the client
+// starts over from, never a 500. Nothing is written.
+func TestRetiredScoringVersionRefusedEverywhere(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	id, _ := session.NewID()
+	stale := []quiz.Answer{
+		{QuestionID: "sleep_hours", Value: "7_to_9"}, {QuestionID: "sleep_quality", Value: "3"},
+		{QuestionID: "screens_before_bed", Value: "rarely"}, {QuestionID: "training_sessions", Value: "0"},
+		{QuestionID: "energy_level", Value: "3"}, {QuestionID: "muscle_soreness", Value: "never"},
+	}
+	if err := f.store.Create(ctx, session.Session{
+		ID: id, Answers: stale, ScoringVersion: "v1", Version: 1, ExpiresAt: f.now.Add(session.TTL),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	calls := map[string]func() error{
+		"State":  func() error { _, err := f.svc.State(ctx, id); return err },
+		"Answer": func() error { _, err := f.svc.Answer(ctx, id, "stress_level", "1"); return err },
+		"Review": func() error { _, err := f.svc.Review(ctx, id, "sleep_hours"); return err },
+		"Change": func() error { _, err := f.svc.Change(ctx, id, "sleep_hours", "under_6"); return err },
+		"Result": func() error { _, err := f.svc.Result(ctx, id); return err },
+	}
+	for _, name := range []string{"State", "Answer", "Review", "Change", "Result"} {
+		if err := calls[name](); !errors.Is(err, quiz.ErrUnsupportedScoringVersion) {
+			t.Errorf("%s of a v1 session: %v, want ErrUnsupportedScoringVersion", name, err)
+		}
+	}
+	got, err := f.store.Get(ctx, id)
+	if err != nil || got.Version != 1 || !reflect.DeepEqual(got.Answers, stale) {
+		t.Errorf("the session changed: %+v, %v", got, err)
+	}
+}

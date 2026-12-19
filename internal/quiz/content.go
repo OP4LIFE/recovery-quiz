@@ -20,6 +20,7 @@ const (
 	TagSkipsRecoveryRoutine Tag = "skips_recovery_routine"
 	TagLowEnergy            Tag = "low_energy"
 	TagPersistentSoreness   Tag = "persistent_soreness"
+	TagLowMood              Tag = "low_mood"
 	TagHighStress           Tag = "high_stress"
 	TagLittleDowntime       Tag = "little_downtime"
 )
@@ -28,7 +29,7 @@ const (
 var KnownTags = []Tag{
 	TagShortSleep, TagPoorSleepQuality, TagScreensBeforeBed,
 	TagNoTraining, TagHighTrainingVolume, TagNoRestDays, TagHighIntensity, TagSkipsRecoveryRoutine,
-	TagLowEnergy, TagPersistentSoreness,
+	TagLowEnergy, TagPersistentSoreness, TagLowMood,
 	TagHighStress, TagLittleDowntime,
 }
 
@@ -184,10 +185,32 @@ func defaultQuestions() []Question {
 			},
 		},
 		{
+			// Added in v2, always asked: it keeps the shortest path (no
+			// training) at 8 questions now that soreness is asked only of
+			// people who train.
+			ID:      "mood",
+			Topic:   "Mood",
+			TopicSL: "Razpoloženje",
+			Area:    AreaWellbeing,
+			Kind:    KindScale,
+			Text:    "How is your mood in a typical week?",
+			TextSL:  "Kakšno je vaše razpoloženje v običajnem tednu?",
+			Options: []Option{
+				{Value: "1", Label: "1 – Mostly low", LabelSL: "1 – Večinoma slabo", Points: 0, Tags: []Tag{TagLowMood}},
+				{Value: "2", Label: "2 – Often low", LabelSL: "2 – Pogosto slabo", Points: 1, Tags: []Tag{TagLowMood}},
+				{Value: "3", Label: "3 – Mixed", LabelSL: "3 – Mešano", Points: 2},
+				{Value: "4", Label: "4 – Mostly good", LabelSL: "4 – Večinoma dobro", Points: 3},
+				{Value: "5", Label: "5 – Very good", LabelSL: "5 – Zelo dobro", Points: 4},
+			},
+		},
+		{
+			// A v1 question, asked only of people who train since v2: the
+			// question is about soreness after training.
 			ID:      "muscle_soreness",
 			Topic:   "Soreness lasting over two days",
 			TopicSL: "Boleče mišice več kot dva dni",
 			Area:    AreaWellbeing,
+			ShowIf:  &Condition{QuestionID: "training_sessions", Values: trainsAtAll},
 			Kind:    KindSingleChoice,
 			Text:    "How often are your muscles still sore more than two days after training?",
 			TextSL:  "Kako pogosto so vaše mišice boleče še več kot dva dni po treningu?",

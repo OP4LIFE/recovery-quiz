@@ -14,16 +14,19 @@ var ErrAnswerConflict = errors.New("the question was already answered with a dif
 // (US-12): a double-click, or a request retried after a lost response. It
 // never changes the run.
 //
-//   - questionID was answered with value: it returns the step the client was
-//     shown right after that answer, and true. The repeat gets the very same
-//     response as the original, and the quiz does not move twice.
+//   - questionID was answered with value: it returns the step the answers up
+//     to and including that one lead to, and true, and the quiz does not move
+//     twice. Without a change (US-18) that is the very same response the
+//     original got. After a change it is where those answers lead now: a
+//     changed earlier answer may have opened a follow-up, which a retried
+//     request must then be sent to (TestRepeatAfterChangeGoesToTheGap).
 //   - questionID was answered with another value: ErrAnswerConflict, or
 //     ErrInvalidOption if value is not an option of that question at all.
 //   - questionID was not answered: false and nil. The answer is new, and
 //     Submit decides it.
 //
-// The step after an earlier answer is recomputed from the answers up to it,
-// which is exactly what the run was then, so it is deterministic (US-13).
+// The step after an earlier answer is recomputed from the stored answers up
+// to it, never from anything remembered, so it is deterministic (US-13).
 func (r *Run) Repeat(questionID, value string) (Step, bool, error) {
 	for i, a := range r.answers {
 		if a.QuestionID != questionID {

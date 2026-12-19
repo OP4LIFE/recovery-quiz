@@ -1,0 +1,40 @@
+# Runs every check on each push and pull request: formatting, vet and the
+# whole test suite, with Node.js, a browser and git required, so a missing
+# tool fails instead of skipping. Deploying stays manual (scripts/deploy.sh):
+# this workflow has no AWS credentials and needs none.
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the secret scan reads the whole history
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: go vet
+        run: go vet ./...
+      # Ubuntu 24.04 restricts the user namespaces headless Chrome's sandbox
+      # needs; the layout tests run Chrome as it is, without --no-sandbox.
+      - name: allow Chrome's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: go test
+        env:
+          REQUIRE_NODE: "1"
+          REQUIRE_BROWSER: "1"
+          REQUIRE_GIT: "1"
+        run: go test ./... -count=1

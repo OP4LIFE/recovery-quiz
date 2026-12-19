@@ -17,8 +17,14 @@ export class ApiError extends Error {
 export const NETWORK_ERROR = "network_error";
 
 // SESSION_NOT_FOUND is the API's code for an unknown, malformed or expired
-// session: the only error after which a stored session ID is dropped (US-04).
+// session (US-04). It and RESULT_UNAVAILABLE are the only errors after which
+// a stored session ID is dropped.
 export const SESSION_NOT_FOUND = "session_not_found";
+
+// RESULT_UNAVAILABLE is the API's code for a session of a scoring version the
+// server no longer computes (US-13): it can never be finished or scored, so
+// the page starts over, as for an expired one.
+export const RESULT_UNAVAILABLE = "result_unavailable";
 
 // sessionPath is a session's URL path. The ID is encoded, so whatever was
 // stored can never reach another route.

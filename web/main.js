@@ -44,6 +44,7 @@ const resultLabel = el("result-label");
 const resultAreas = el("result-areas");
 const resultSuggestions = el("result-suggestions");
 const changeButton = el("change-button");
+const restartButton = el("restart-button");
 const shareButton = el("share-button");
 const copyButton = el("copy-button");
 const printButton = el("print-button");
@@ -113,6 +114,7 @@ function render(state) {
   backButton.disabled = state.busy;
   changeButton.hidden = !(state.screen === "result" && canGoBack);
   changeButton.disabled = state.busy;
+  restartButton.disabled = state.busy;
   // US-19: Share only where the device has a share sheet, Copy only where
   // there is a clipboard; Print is the browser's, which saves as PDF.
   shareButton.hidden = !canShare(navigator);
@@ -262,6 +264,7 @@ startButton.addEventListener("click", () => app.start());
 resumeRetry.addEventListener("click", () => app.resume());
 backButton.addEventListener("click", () => app.back());
 changeButton.addEventListener("click", () => app.back());
+restartButton.addEventListener("click", () => app.restart());
 shareButton.addEventListener("click", () => sendSummary(shareSummary));
 copyButton.addEventListener("click", () => sendSummary(copySummary));
 printButton.addEventListener("click", () => window.print());

@@ -1,5 +1,5 @@
 {
-  "scoringVersion": "v1",
+  "scoringVersion": "v2",
   "questions": [
     {
       "id": "sleep_hours",
@@ -298,9 +298,56 @@
       ]
     },
     {
+      "id": "mood",
+      "area": "wellbeing",
+      "topic": "Mood",
+      "options": [
+        {
+          "value": "1",
+          "label": "1 – Mostly low",
+          "points": 0,
+          "tags": [
+            "low_mood"
+          ]
+        },
+        {
+          "value": "2",
+          "label": "2 – Often low",
+          "points": 1,
+          "tags": [
+            "low_mood"
+          ]
+        },
+        {
+          "value": "3",
+          "label": "3 – Mixed",
+          "points": 2
+        },
+        {
+          "value": "4",
+          "label": "4 – Mostly good",
+          "points": 3
+        },
+        {
+          "value": "5",
+          "label": "5 – Very good",
+          "points": 4
+        }
+      ]
+    },
+    {
       "id": "muscle_soreness",
       "area": "wellbeing",
       "topic": "Soreness lasting over two days",
+      "showIf": {
+        "QuestionID": "training_sessions",
+        "Values": [
+          "1_2",
+          "3",
+          "4_5",
+          "6_plus"
+        ]
+      },
       "options": [
         {
           "value": "never",
@@ -513,6 +560,14 @@
           "persistent_soreness"
         ],
         "text": "When soreness lingers, make the next sessions easier and raise your training load more gradually."
+      },
+      {
+        "id": "small_joys",
+        "area": "wellbeing",
+        "tags": [
+          "low_mood"
+        ],
+        "text": "Plan one small thing you enjoy every day, and spend some of it outdoors or with people you like."
       },
       {
         "id": "calm_minutes",

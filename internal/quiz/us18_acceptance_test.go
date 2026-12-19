@@ -150,12 +150,12 @@ func TestUS18_ChangeReevaluatesBranching(t *testing.T) {
 		if err := r.Change("training_sessions", "0"); err != nil {
 			t.Fatal(err)
 		}
-		for _, id := range []string{"rest_days", "training_intensity", "recovery_routine"} {
+		for _, id := range []string{"rest_days", "training_intensity", "recovery_routine", "muscle_soreness"} {
 			if r.indexOf(id) >= 0 {
 				t.Errorf("%s kept after changing to no training", id)
 			}
 		}
-		if !r.Done() || len(r.Answers()) != len(start.Answers())-3 {
+		if !r.Done() || len(r.Answers()) != len(start.Answers())-4 {
 			t.Errorf("answers = %v, want the other answers kept and done", r.Answers())
 		}
 		if err := r.Change("training_sessions", "3"); err != nil {

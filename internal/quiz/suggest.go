@@ -86,6 +86,9 @@ var suggestionRules = []rule{
 	{ID: "ease_soreness", Area: AreaWellbeing, Tags: []Tag{TagPersistentSoreness},
 		Text:   "When soreness lingers, make the next sessions easier and raise your training load more gradually.",
 		TextSL: "Ko bolečina v mišicah ne popusti, naj bodo naslednji treningi lažji, obremenitev pa povečujte bolj postopoma."},
+	{ID: "small_joys", Area: AreaWellbeing, Tags: []Tag{TagLowMood},
+		Text:   "Plan one small thing you enjoy every day, and spend some of it outdoors or with people you like.",
+		TextSL: "Vsak dan si načrtujte eno majhno stvar, ki vas veseli, in del tega časa preživite na prostem ali z ljudmi, ki jih imate radi."},
 
 	// --- Stress ---
 	{ID: "calm_minutes", Area: AreaStress, Tags: []Tag{TagHighStress},

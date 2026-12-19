@@ -30,7 +30,7 @@
 | US-20 | Quiz | Use the quiz in Slovenian or English | Done | Later |
 | US-21 | System | Protect the API against abuse (rate limiting) | Done | Later |
 
-**Progress:** MVP 17 of 17 done · Later 4 of 4 started
+**Progress:** MVP 17 of 17 done · Later 4 of 4 done
 
 ---
 
@@ -192,7 +192,7 @@
 
 - [x] The same answers always give the same scores and suggestions (no randomness, no dependence on time) — *a test also checks the domain code's imports, and that it never ranges over a map or starts a goroutine*
 - [x] The result is computed from the stored answers and can be recomputed at any time — *`Run.Result` from answers replayed with `ResumeRun`; `POST /answers` stores the answers in order and `GET /result` recomputes on every request (US-12)*
-- [x] The session stores a `scoringVersion`, so later rule changes don't silently change old results — *`POST /sessions` stores `quiz.ScoringVersion` (`v1`) in the session (US-04); `Run.Result(version)` refuses other versions (`410 result_unavailable`), and golden files freeze v1's rules and results. `GET /sessions/{id}/result` passes the stored version, never the current constant (`TestResultUsesStoredScoringVersion`)*
+- [x] The session stores a `scoringVersion`, so later rule changes don't silently change old results — *`POST /sessions` stores `quiz.ScoringVersion` (`v1` then, `v2` since the review) in the session (US-04); `Run.Result(version)` refuses other versions (`410 result_unavailable`), and golden files freeze the current version's rules and results. `GET /sessions/{id}/result` passes the stored version, never the current constant (`TestResultUsesStoredScoringVersion`)*
 
 *Ref: "ponovljiv izračun"*
 

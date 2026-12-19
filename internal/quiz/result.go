@@ -18,7 +18,7 @@ import (
 // ErrUnsupportedScoringVersion, never scored with other rules.
 //
 // Versions are stored forever: never reuse or rename one.
-const ScoringVersion = "v1"
+const ScoringVersion = "v2"
 
 // ErrUnsupportedScoringVersion means a stored session asks for a result by
 // scoring rules this build does not compute. The run is unchanged.

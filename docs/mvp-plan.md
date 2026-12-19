@@ -63,7 +63,7 @@ Every error body is `{"error":{"code","message"}}`; the frontend picks its text 
 |---|---|
 | `sessionId` (PK) | random UUID |
 | `answers` | list of `{questionId, value}`, in the order given (replayed with `ResumeRun`) |
-| `scoringVersion` | `"v1"`: `quiz.ScoringVersion` when the session was created; the result is always computed with it |
+| `scoringVersion` | `"v2"`: `quiz.ScoringVersion` when the session was created; the result is always computed with it |
 | `version` | number, for optimistic locking: every answer is an `UpdateItem` with `attribute_exists(sessionId) AND version = :read` that sets the answers and `version + 1` (US-12) |
 | `expiresAt` | Unix seconds, created + 24 h (TTL attribute). Checked on every read, because TTL deletion can lag |
 
@@ -82,11 +82,11 @@ No personal data and no IP addresses are stored.
 |---|---|---|
 | Sleep | hours, quality, screen use before bed | — (a "what disrupts your sleep?" follow-up was dropped: its answers are causes, not better or worse habits, so they don't score) |
 | Training | sessions/week, intensity, recovery routine | trains at all → intensity, recovery routine · trains ≥ 4×/week → *"How many full rest days do you take?"* |
-| Wellbeing | energy, muscle soreness | — |
+| Wellbeing | energy, mood (v2) | trains at all → muscle soreness (v2; in v1 everyone was asked about soreness "after training") |
 | Stress | stress level, time to unwind | — |
 
 Each answer option has **points (0–N)** and optional **tags** that trigger suggestions.
-A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no training) to 11 questions.
+A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no training), 11 (1–3 sessions) or 12 (4+ sessions) questions.
 **Scoring formula (US-07, `internal/quiz/score.go`):**
 - Area score = round(100 × points earned ÷ points possible), over the questions on the user's path only; points possible is the sum of each asked question's best answer, so a skipped follow-up neither helps nor hurts.
 - Total = round(Σ weight × area score ÷ Σ weight), from the rounded area scores, so anyone can recompute it from the bars. All four areas weigh 1 (equal weights: there is no basis for ranking one area above another, and it is easy to explain).
@@ -100,7 +100,8 @@ A follow-up has a `ShowIf` condition on an earlier answer. Paths have 8 (no trai
 **Repeatable results (US-13, `internal/quiz/result.go`):**
 - `Run.Result(version)` returns score, label, areas, suggestions and `scoringVersion` together. It is computed from the stored answers on every request, never cached; a test checks the domain code imports nothing that reads the clock or randomness and never ranges over a map.
 - A session keeps the `scoringVersion` it was created with. A version this build does not compute is refused (`410 result_unavailable`), never scored with newer rules.
-- `testdata/rules_v1.golden` (every input to scoring, readable) and `testdata/results_v1.golden` (exact results for 630 answer sets) freeze v1. Any change that alters a result fails them: bump `ScoringVersion` and record the new version's files with `go test ./internal/quiz -run TestGolden -update`, which never overwrites existing ones.
+- `testdata/rules_v2.golden` (every input to scoring, readable) and `testdata/results_v2.golden` (exact results for 665 answer sets) freeze v2. Any change that alters a result fails them: bump `ScoringVersion` and record the new version's files with `go test ./internal/quiz -run TestGolden -update`, which never overwrites existing ones.
+- **v1 → v2** (19 Dec 2026, after review): soreness after training was asked of people who do not train, so it became a follow-up of training at all, and an always-asked mood question keeps the shortest path at 8. v1 is retired, its golden files removed: a v1 session still open after the deploy gets `410 result_unavailable` on every request (`Service.Load`), and the page starts over.
 
 ## Build order (milestones)
 

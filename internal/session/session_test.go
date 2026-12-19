@@ -277,7 +277,7 @@ func TestStateFollowsStoredAnswers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.store.Create(ctx, session.Session{ID: id, Answers: run.Answers(), Version: 1, ExpiresAt: f.now.Add(time.Hour)}); err != nil {
+		if err := f.store.Create(ctx, session.Session{ID: id, Answers: run.Answers(), ScoringVersion: quiz.ScoringVersion, Version: 1, ExpiresAt: f.now.Add(time.Hour)}); err != nil {
 			t.Fatal(err)
 		}
 		got, err := f.svc.State(ctx, id)

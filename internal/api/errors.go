@@ -137,12 +137,13 @@ func ErrorFor(err error) *Error {
 	}
 }
 
-// invalidRequest is a 400 for a body that cannot be read as an answer.
+// invalidRequest is a 400 for a body that cannot be read: a start, an answer
+// or a change. Its message names none of them, so it fits all three.
 func invalidRequest(cause error) *Error {
 	return &Error{
 		Status:  http.StatusBadRequest,
 		Code:    CodeInvalidRequest,
-		Message: "The request is not a valid answer.",
+		Message: "The request body is not valid.",
 		cause:   cause,
 	}
 }

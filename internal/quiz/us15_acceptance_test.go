@@ -69,24 +69,24 @@ func TestUS15_ScoringCases(t *testing.T) {
 		}{
 			{
 				// The best answer to every question; ties pick the first
-				// (training_sessions=1_2), which leads to the 10-question path.
+				// (training_sessions=1_2), which leads to the 11-question path.
 				name: "best case",
 				answers: answersOf(
 					"sleep_hours=7_to_9", "sleep_quality=5", "screens_before_bed=rarely",
 					"training_sessions=1_2", "training_intensity=mostly_easy", "recovery_routine=always",
-					"energy_level=5", "muscle_soreness=never",
+					"energy_level=5", "mood=5", "muscle_soreness=never",
 					"stress_level=1", "unwind_time=daily",
 				),
 				wantAreas: [4]int{100, 100, 100, 100}, wantTotal: 100, wantLabel: LabelGood,
 			},
 			{
 				// The worst answer to every question: training_sessions=6_plus
-				// scores 0 and opens every training follow-up (11 questions).
+				// scores 0 and opens every training follow-up (12 questions).
 				name: "worst case",
 				answers: answersOf(
 					"sleep_hours=under_6", "sleep_quality=1", "screens_before_bed=daily",
 					"training_sessions=6_plus", "rest_days=none", "training_intensity=all_hard", "recovery_routine=never",
-					"energy_level=1", "muscle_soreness=almost_always",
+					"energy_level=1", "mood=1", "muscle_soreness=almost_always",
 					"stress_level=5", "unwind_time=rarely",
 				),
 				wantAreas: [4]int{0, 0, 0, 0}, wantTotal: 0, wantLabel: LabelNeedsAttention,
@@ -98,49 +98,49 @@ func TestUS15_ScoringCases(t *testing.T) {
 				answers: answersOf(
 					"sleep_hours=under_6", "sleep_quality=1", "screens_before_bed=daily",
 					"training_sessions=0",
-					"energy_level=1", "muscle_soreness=almost_always",
+					"energy_level=1", "mood=1",
 					"stress_level=5", "unwind_time=rarely",
 				),
 				// training 1/3 = 33.3; total 33/4 = 8.25.
 				wantAreas: [4]int{0, 33, 0, 0}, wantTotal: 8, wantLabel: LabelNeedsAttention,
 			},
 			{
-				// sleep 1+2+2 = 5/10, training 1/3, wellbeing 2+2 = 4/7,
-				// stress 2+2 = 4/7. Total 197/4 = 49.25: just under "fair".
+				// sleep 1+2+2 = 5/10, training 1/3, wellbeing 2+2 = 4/8,
+				// stress 2+2 = 4/7 (57.1). Total 190/4 = 47.5 → 48: under "fair".
 				name: "mixed, no training",
 				answers: answersOf(
 					"sleep_hours=6_to_7", "sleep_quality=3", "screens_before_bed=sometimes",
 					"training_sessions=0",
-					"energy_level=3", "muscle_soreness=sometimes",
+					"energy_level=3", "mood=3",
 					"stress_level=3", "unwind_time=few_times_week",
 				),
-				wantAreas: [4]int{50, 33, 57, 57}, wantTotal: 49, wantLabel: LabelNeedsAttention,
+				wantAreas: [4]int{50, 33, 50, 57}, wantTotal: 48, wantLabel: LabelNeedsAttention,
 			},
 			{
 				// The same total rounds half up across the label boundary:
-				// sleep 5/10, training 1/3, wellbeing 1+1 = 2/7 (28.6),
-				// stress 3+3 = 6/7 (85.7). Total 198/4 = 49.5 → 50.
+				// sleep 1+2+1 = 4/10, training 1/3, wellbeing 1+1 = 2/8,
+				// stress 4+3 = 7/7. Total 198/4 = 49.5 → 50.
 				name: "mixed, total rounds half up to fair",
 				answers: answersOf(
-					"sleep_hours=6_to_7", "sleep_quality=3", "screens_before_bed=sometimes",
+					"sleep_hours=6_to_7", "sleep_quality=3", "screens_before_bed=often",
 					"training_sessions=0",
-					"energy_level=2", "muscle_soreness=often",
-					"stress_level=2", "unwind_time=daily",
+					"energy_level=2", "mood=2",
+					"stress_level=1", "unwind_time=daily",
 				),
-				wantAreas: [4]int{50, 33, 29, 86}, wantTotal: 50, wantLabel: LabelFair,
+				wantAreas: [4]int{40, 33, 25, 100}, wantTotal: 50, wantLabel: LabelFair,
 			},
 			{
 				// sleep 3+3+1 = 7/10, training 2+2+1+2 = 7/12 (58.3),
-				// wellbeing 3+1 = 4/7 (57.1), stress 3+3 = 6/7 (85.7).
-				// Total 271/4 = 67.75.
+				// wellbeing 3+3+1 = 7/11 (63.6), stress 3+3 = 6/7 (85.7).
+				// Total 278/4 = 69.5 → 70.
 				name: "mixed, trains often",
 				answers: answersOf(
 					"sleep_hours=7_to_9", "sleep_quality=4", "screens_before_bed=often",
 					"training_sessions=4_5", "rest_days=one", "training_intensity=mostly_hard", "recovery_routine=often",
-					"energy_level=4", "muscle_soreness=often",
+					"energy_level=4", "mood=4", "muscle_soreness=often",
 					"stress_level=2", "unwind_time=daily",
 				),
-				wantAreas: [4]int{70, 58, 57, 86}, wantTotal: 68, wantLabel: LabelFair,
+				wantAreas: [4]int{70, 58, 64, 86}, wantTotal: 70, wantLabel: LabelFair,
 			},
 			{
 				// Three perfect areas and stress at 0: total 300/4 = 75
@@ -149,7 +149,7 @@ func TestUS15_ScoringCases(t *testing.T) {
 				answers: answersOf(
 					"sleep_hours=7_to_9", "sleep_quality=5", "screens_before_bed=rarely",
 					"training_sessions=3", "training_intensity=mixed", "recovery_routine=always",
-					"energy_level=5", "muscle_soreness=never",
+					"energy_level=5", "mood=5", "muscle_soreness=never",
 					"stress_level=5", "unwind_time=rarely",
 				),
 				wantAreas: [4]int{100, 100, 100, 0}, wantTotal: 75, wantLabel: LabelGood,
@@ -272,7 +272,7 @@ var us15Paths = []struct {
 		questions: []string{
 			"sleep_hours", "sleep_quality", "screens_before_bed",
 			"training_sessions",
-			"energy_level", "muscle_soreness",
+			"energy_level", "mood",
 			"stress_level", "unwind_time",
 		},
 	},
@@ -282,7 +282,7 @@ var us15Paths = []struct {
 		questions: []string{
 			"sleep_hours", "sleep_quality", "screens_before_bed",
 			"training_sessions", "training_intensity", "recovery_routine",
-			"energy_level", "muscle_soreness",
+			"energy_level", "mood", "muscle_soreness",
 			"stress_level", "unwind_time",
 		},
 	},
@@ -292,7 +292,7 @@ var us15Paths = []struct {
 		questions: []string{
 			"sleep_hours", "sleep_quality", "screens_before_bed",
 			"training_sessions", "rest_days", "training_intensity", "recovery_routine",
-			"energy_level", "muscle_soreness",
+			"energy_level", "mood", "muscle_soreness",
 			"stress_level", "unwind_time",
 		},
 	},
