@@ -117,8 +117,12 @@ func TestUS10_ClientCannotPickOrSkipQuestions(t *testing.T) {
 	// finished run, so they cannot move a run. Repeat (US-12) only reads
 	// answers already given: it returns the step the client was shown after
 	// one of them, so it reveals nothing the client has not seen and cannot
-	// move a run either.
-	wantMethods := []string{"Answers", "Current", "Done", "Progress", "Repeat", "Result", "Score", "Step", "Submit", "Suggestions"}
+	// move a run either. Review and After (US-18) show only questions the
+	// user has answered, with their own answer, and fail with ErrNotAnswered
+	// for any other. Change (US-18) only replaces an answer already given,
+	// and the branching is decided again by the same plan: it can never
+	// answer, reveal or skip a question still to be asked.
+	wantMethods := []string{"After", "Answers", "Change", "Current", "Done", "Progress", "Repeat", "Result", "Review", "Score", "Step", "Submit", "Suggestions"}
 	if got := exportedMethods(reflect.TypeOf(&Run{})); !reflect.DeepEqual(got, wantMethods) {
 		t.Errorf("Run's exported methods = %v, want %v", got, wantMethods)
 	}
@@ -129,8 +133,8 @@ func TestUS10_BankAndRulesStayOnServer(t *testing.T) {
 	t.Run("client view carries no scoring or rules", func(t *testing.T) {
 		// Only these fields may ever be sent. Points, tags and branch
 		// conditions must stay server-side.
-		checkFields(t, reflect.TypeOf(Step{}), []string{"Done", "Progress", "Question"})
-		checkFields(t, reflect.TypeOf(ClientQuestion{}), []string{"ID", "Kind", "Options", "Text"})
+		checkFields(t, reflect.TypeOf(Step{}), []string{"Back", "Done", "Progress", "Question"})
+		checkFields(t, reflect.TypeOf(ClientQuestion{}), []string{"Answer", "ID", "Kind", "Options", "Text"})
 		checkFields(t, reflect.TypeOf(ClientOption{}), []string{"Label", "Value"})
 		checkFields(t, reflect.TypeOf(Progress{}), []string{"Answered", "Total"})
 

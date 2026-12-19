@@ -129,8 +129,8 @@ func TestUS06_ScoreComesWithShortLabel(t *testing.T) {
 // GET /sessions/{id}/result; the frontend displays that response as is.
 func TestUS06_ScoreIsCalculatedOnTheServer(t *testing.T) {
 	// Nothing the client sees during the quiz holds a score or its inputs.
-	checkFields(t, reflect.TypeOf(Step{}), []string{"Done", "Progress", "Question"})
-	checkFields(t, reflect.TypeOf(ClientQuestion{}), []string{"ID", "Kind", "Options", "Text"})
+	checkFields(t, reflect.TypeOf(Step{}), []string{"Back", "Done", "Progress", "Question"})
+	checkFields(t, reflect.TypeOf(ClientQuestion{}), []string{"Answer", "ID", "Kind", "Options", "Text"})
 	checkFields(t, reflect.TypeOf(ClientOption{}), []string{"Label", "Value"})
 
 	for _, sr := range scoredRuns(t) {

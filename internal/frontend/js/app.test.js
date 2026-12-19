@@ -121,7 +121,7 @@ const result = { total: 72, label: "fair", areas: [], suggestions: [], scoringVe
 function resumeSetup(api, sessions = memorySessions(keptId)) {
   const calls = [];
   const wrapped = {};
-  for (const name of ["startSession", "getSession", "getResult", "answer"]) {
+  for (const name of ["startSession", "getSession", "getResult", "answer", "getAnswer", "change"]) {
     wrapped[name] = (...args) => {
       calls.push([name, ...args]);
       if (!api[name]) {
@@ -404,4 +404,117 @@ test("a result that fails to load after the last answer offers Try again on the 
 
   await app.resume(); // Try again
   assert.deepEqual(app.state, { ...initialState(), screen: "result", session: atEnd, result });
+});
+
+// --- Back and changing an answer (US-18) ------------------------------------
+
+const atQ2Back = { ...atQ2, back: "q1" };
+const atEndBack = { ...atEnd, back: "q2" };
+const reviewQ1 = { sessionId: keptId, done: false, question: { ...q1, answer: "a" }, progress: { answered: 0, total: 2 } };
+const reviewQ2 = { sessionId: keptId, done: false, question: { ...q2, answer: "1" }, progress: { answered: 1, total: 2 }, back: "q1" };
+
+test("Back shows the previous question with the given answer, and nothing is sent until a tap", async () => {
+  const reply = deferred();
+  const { app, calls, renders } = await loopSetup({ getAnswer: () => reply.promise }, atQ2Back);
+
+  const done = app.back();
+  assert.equal(app.state.busy, true, "busy while it loads");
+  reply.resolve(reviewQ1);
+  await done;
+  assert.deepEqual(calls, [["getAnswer", keptId, "q1"]]);
+  assert.deepEqual(app.state, { ...initialState(), screen: "question", session: reviewQ1 });
+  assert.deepEqual(renders.at(-1), app.state);
+});
+
+test("Back does nothing on the first question, while busy, or off the question and result screens", async () => {
+  const first = await loopSetup({}, atQ1);
+  await first.app.back();
+  assert.deepEqual(first.calls, [], "the first question has no Back");
+
+  const reply = deferred();
+  const busy = await loopSetup({ getAnswer: () => reply.promise }, atQ2Back);
+  const pending = busy.app.back();
+  await busy.app.back();
+  await busy.app.answer("1");
+  reply.resolve(reviewQ1);
+  await pending;
+  assert.equal(busy.calls.length, 1, "one tap, one request");
+
+  const start = resumeSetup({}, memorySessions());
+  await start.app.back();
+  assert.deepEqual(start.calls, []);
+});
+
+test("a tap on a question shown again changes that answer and shows the step after it", async () => {
+  // The same value keeps the answer; another one changes it. Either way the
+  // change request is sent, never a new answer.
+  for (const value of ["a", "b"]) {
+    const { app, calls } = await loopSetup({ change: async () => reviewQ2 }, reviewQ1);
+    await app.answer(value);
+    assert.deepEqual(calls, [["change", keptId, "q1", value]], value);
+    assert.deepEqual(app.state, { ...initialState(), screen: "question", session: reviewQ2 }, value);
+  }
+  // The step after may be a new question (a follow-up the change asks for)
+  // or the result, which is reloaded.
+  const { app, calls } = await loopSetup({ change: async () => atEndBack, getResult: async () => result }, reviewQ2);
+  await app.answer("2");
+  assert.deepEqual(calls, [
+    ["change", keptId, "q2", "2"],
+    ["getResult", keptId],
+  ]);
+  assert.deepEqual(app.state, { ...initialState(), screen: "result", session: atEndBack, result });
+});
+
+test("Change answers on the result goes back to the last question", async () => {
+  const { app, calls } = await loopSetup({ getResult: async () => result, getAnswer: async () => reviewQ2 }, atEndBack);
+  assert.equal(app.state.screen, "result");
+  calls.length = 0;
+  await app.back();
+  assert.deepEqual(calls, [["getAnswer", keptId, "q2"]]);
+  assert.deepEqual(app.state, { ...initialState(), screen: "question", session: reviewQ2, result });
+});
+
+test("a failed Back keeps the screen with the error, and Back can be tapped again", async () => {
+  const replies = [Promise.reject(new ApiError(0, NETWORK_ERROR)), Promise.resolve(reviewQ1)];
+  const { app } = await loopSetup({ getAnswer: () => replies.shift() }, atQ2Back);
+  await app.back();
+  assert.deepEqual(app.state, { ...initialState(), screen: "question", session: atQ2Back, error: NETWORK_ERROR });
+  await app.back();
+  assert.equal(app.state.session, reviewQ1);
+  assert.equal(app.state.error, null);
+
+  const failed = await loopSetup({ getResult: async () => result, getAnswer: () => Promise.reject(new ApiError(500, "internal_error")) }, atEndBack);
+  await failed.app.back();
+  assert.equal(failed.app.state.screen, "result", "the result stays");
+  assert.equal(failed.app.state.error, "internal_error");
+});
+
+test("a question that no longer has an answer reloads where the session is, with a notice", async () => {
+  const back = await loopSetup({ getAnswer: () => Promise.reject(new ApiError(409, "not_answered")), getSession: async () => atQ2Back }, atQ2Back);
+  await back.app.back();
+  assert.deepEqual(back.app.state, { ...initialState(), screen: "question", session: atQ2Back, notice: NOTICE_QUIZ_MOVED_ON });
+
+  // Resumed at reviewQ1 (as if Back was tapped); the session has moved on.
+  let at = reviewQ1;
+  const { app, calls } = await loopSetup({ change: () => Promise.reject(new ApiError(409, "not_answered")), getSession: async () => at }, reviewQ1);
+  at = atQ2;
+  await app.answer("b");
+  assert.deepEqual(
+    calls.map((c) => c[0]),
+    ["change", "getSession"],
+  );
+  assert.deepEqual(app.state, { ...initialState(), screen: "question", session: atQ2, notice: NOTICE_QUIZ_MOVED_ON });
+});
+
+test("an expired session on Back or a change starts over with the notice", async () => {
+  const gone = () => Promise.reject(new ApiError(404, "session_not_found"));
+  const back = await loopSetup({ getAnswer: gone }, atQ2Back);
+  await back.app.back();
+  assert.equal(back.sessions.id, null);
+  assert.deepEqual(back.app.state, { ...initialState(), notice: NOTICE_SESSION_EXPIRED });
+
+  const change = await loopSetup({ change: gone }, reviewQ1);
+  await change.app.answer("a");
+  assert.equal(change.sessions.id, null);
+  assert.deepEqual(change.app.state, { ...initialState(), notice: NOTICE_SESSION_EXPIRED });
 });

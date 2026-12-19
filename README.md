@@ -106,8 +106,8 @@ The template takes only parameters with defaults, never account IDs or keys (`Or
 | `ApiThrottleBurst` | `40` | Burst the HTTP API accepts |
 | `CreateSessionThrottleRate` | `2` | Steady requests per second on `POST /sessions`, which creates an item |
 | `CreateSessionThrottleBurst` | `5` | Burst on `POST /sessions` |
-| `AnswerThrottleRate` | `10` | Steady requests per second on `POST /sessions/{id}/answers` |
-| `AnswerThrottleBurst` | `20` | Burst on answers |
+| `AnswerThrottleRate` | `10` | Steady requests per second on `POST /sessions/{id}/answers`, and separately on `PUT /sessions/{id}/answers/{questionId}` (changing an answer) |
+| `AnswerThrottleBurst` | `20` | Burst on answers, and on changes |
 | `OriginSecret` | `""` | The value CloudFront sends the API in `X-Origin-Verify`, 64 hex characters (`NoEcho`); `scripts/deploy.sh` generates it. Empty falls back to the stack ID's random part |
 | `WebAclArn` | `""` | An AWS WAF web ACL for the distribution (`waf.yaml`); empty for none |
 | `LogRetentionDays` | `14` | How long the Lambda's logs are kept |
@@ -127,7 +127,7 @@ flowchart LR
     cf -- "/* static files" --> oac["Origin Access Control"]
     oac --> s3["S3 bucket, private: web/"]
     cf -- "/sessions* + X-Origin-Verify" --> apigw["API Gateway HTTP API (throttled per route)"]
-    apigw -- "$default, POST /sessions, POST answers" --> lambda["Lambda: Go, arm64, provided.al2023 (403 without X-Origin-Verify)"]
+    apigw -- "$default, POST /sessions, POST answers, PUT answer" --> lambda["Lambda: Go, arm64, provided.al2023 (403 without X-Origin-Verify)"]
     lambda -- "GetItem, PutItem, conditional UpdateItem" --> ddb[("DynamoDB sessions table, on-demand, TTL 24 h")]
     lambda -. "5xx causes, never session IDs" .-> logs["CloudWatch Logs, 14 days"]
 ```
@@ -141,7 +141,8 @@ flowchart LR
 1. **Start:** `POST /sessions` creates a session: a random UUID, an empty answer list, the scoring version (`v1`), a version number for locking and an expiry 24 hours ahead. The response is the first question. The browser keeps only the session ID, in `localStorage`.
 2. **Answer:** `POST /sessions/{id}/answers` with `{questionId, value}`. The Lambda reads the session, replays its answers through the quiz rules to find the current question, checks the answer, and stores the new answer list with a conditional `UpdateItem` on the version it read. The response is the next question, which may be a follow-up that only some answers unlock.
 3. **Refresh:** on load the page sends `GET /sessions/{id}` with the kept ID and continues at the server's current question, or shows the result.
-4. **Result:** `GET /sessions/{id}/result` recomputes the scores and suggestions from the stored answers, with the session's scoring version.
+4. **Back and change:** every step names the answered question before it (`back`). `GET /sessions/{id}/answers/{questionId}` shows it again with the answer given; `PUT` on the same path with `{value}` changes it. The branching is decided again: answers to follow-ups that no longer apply are dropped, a follow-up that now applies is asked next, and a finished quiz is unfinished until it is answered. The write is the same conditional `UpdateItem`, and changing an answer to the value it has stores nothing. A different value through `POST /answers` is still `409 answer_conflict`: changing is always its own request.
+5. **Result:** `GET /sessions/{id}/result` recomputes the scores and suggestions from the stored answers, with the session's scoring version.
 
 ### Code layout
 
@@ -168,6 +169,8 @@ flowchart LR
 | `POST` | `/sessions` | `201` a new session and its first question |
 | `GET` | `/sessions/{id}` | `200` the current question, or `done: true` |
 | `POST` | `/sessions/{id}/answers` | `200` the next question, or `done: true` |
+| `GET` | `/sessions/{id}/answers/{questionId}` | `200` an answered question again, with `answer` set to the value given (Back) |
+| `PUT` | `/sessions/{id}/answers/{questionId}` | `200` with `{value}`: changes that answer; the step after it (the next answered question, the next question, or `done: true`) |
 | `GET` | `/sessions/{id}/result` | `200` total, label, area scores, suggestions with their reasons, scoring version |
 
 Every response is JSON with `Cache-Control: no-store`. Errors are `{"error":{"code","message"}}` with a stable `code` (e.g. `invalid_option`, `answer_conflict`, `session_not_found`) and a fixed message that never echoes the input. The full table of codes and bodies is in [docs/mvp-plan.md](docs/mvp-plan.md#api-draft). In AWS, a request that did not come through CloudFront gets `403` `forbidden`, and one over a throttle gets API Gateway's `429`.
@@ -204,7 +207,7 @@ An area's score is the points earned over the most points possible on the questi
 
 Three layers, each where it can work without the API knowing who is calling (US-21):
 
-- **Throttles on the HTTP API**, across all clients: 20 requests per second overall (burst 40), and tighter limits on the routes that write, 2 per second on `POST /sessions` (each creates a DynamoDB item) and 10 on answers. A flood is refused by API Gateway with a 429 before it costs a Lambda run or a write. A test requires a throttle on every write route the router has.
+- **Throttles on the HTTP API**, across all clients: 20 requests per second overall (burst 40), and tighter limits on the routes that write, 2 per second on `POST /sessions` (each creates a DynamoDB item) and 10 each on answers and on changed answers. A flood is refused by API Gateway with a 429 before it costs a Lambda run or a write. A test requires a throttle on every write route the router has.
 - **No way around CloudFront.** The `execute-api` URL is public, so CloudFront adds a secret `X-Origin-Verify` header to API requests and the function answers 403 to anything without it, before it touches the store. The value is generated by `scripts/deploy.sh`, passed as a `NoEcho` parameter and never written into the repository; the secret scan has a rule for it.
 - **Per-client limits at the edge, optional.** Only the edge sees the client's address, and the API must never read it (US-09). So a per-IP limit is an AWS WAF rate-based rule on the distribution (`waf.yaml`), not code. It is off by default because it is the only part of the stack that bills monthly.
 
@@ -233,7 +236,7 @@ This quiz deliberately collects no personal data: anonymous answers, deleted aft
 
 ## Unfinished parts
 
-- **Later stories, out of the MVP:** going back to change an answer (US-18), sharing or saving a result (US-19), and Slovenian and English (US-20; the API already sends codes, not texts, for labels and suggestion IDs).
+- **Later stories, out of the MVP:** sharing or saving a result (US-19), and Slovenian and English (US-20; the API already sends codes, not texts, for labels and suggestion IDs).
 - **The per-client rate limit is built but not deployed:** `waf.yaml` is ready, but the live demo runs without it to keep its idle cost near zero.
 - **Not planned for the MVP:** a CI/CD pipeline (tests and `scripts/deploy.sh` run by hand), a custom domain, alarms and dashboards.
 

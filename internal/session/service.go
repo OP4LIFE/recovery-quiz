@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"recoveryquiz/internal/quiz"
@@ -139,6 +140,65 @@ func (s *Service) Answer(ctx context.Context, id, questionID, value string) (Sta
 		return State{SessionID: id, Step: run.Step()}, nil
 	}
 	return State{}, fmt.Errorf("saving answer: %d conflicting writes in a row", writeAttempts)
+}
+
+// Review returns the step that shows answered question questionID of session
+// id again, with the user's answer (US-18): what a Back button shows. It
+// stores nothing; quiz.ErrNotAnswered if the question has no answer.
+func (s *Service) Review(ctx context.Context, id, questionID string) (State, error) {
+	_, run, err := s.Load(ctx, id)
+	if err != nil {
+		return State{}, err
+	}
+	step, err := run.Review(questionID)
+	if err != nil {
+		return State{}, err
+	}
+	return State{SessionID: id, Step: step}, nil
+}
+
+// Change replaces the answer to questionID in session id with value (US-18)
+// and returns the step that follows that question (quiz.Run.After): the
+// next answered question shown again, or the question to answer now, or
+// done. Answers to questions that no longer apply are dropped by the run.
+//
+// It is idempotent: changing an answer to the value it has stores nothing
+// and returns the same step, so the same change sent twice gets the same
+// response. Like Answer, the write is conditional on the version read and
+// is retried from a fresh read when another request wrote in between, so
+// concurrent changes and answers never overwrite each other unseen: each
+// one is applied to the answers the last winner stored.
+//
+// Errors are the run's: quiz.ErrNotAnswered if questionID has no answer (it
+// may have been dropped by a concurrent change), quiz.ErrInvalidOption if
+// value is not one of its options.
+func (s *Service) Change(ctx context.Context, id, questionID, value string) (State, error) {
+	for range writeAttempts {
+		sess, run, err := s.Load(ctx, id)
+		if err != nil {
+			return State{}, err
+		}
+		before := run.Answers()
+		if err := run.Change(questionID, value); err != nil {
+			return State{}, err
+		}
+		step, err := run.After(questionID)
+		if err != nil {
+			return State{}, fmt.Errorf("step after a change: %v", err)
+		}
+		if slices.Equal(before, run.Answers()) {
+			return State{SessionID: id, Step: step}, nil
+		}
+		err = s.Store.Update(ctx, id, sess.Version, run.Answers())
+		if errors.Is(err, ErrConflict) {
+			continue
+		}
+		if err != nil {
+			return State{}, fmt.Errorf("saving changed answer: %v", err)
+		}
+		return State{SessionID: id, Step: step}, nil
+	}
+	return State{}, fmt.Errorf("saving changed answer: %d conflicting writes in a row", writeAttempts)
 }
 
 // Result returns the result of finished session id, computed from its stored

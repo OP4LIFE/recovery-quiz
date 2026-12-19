@@ -54,6 +54,9 @@
       <h2 id="question-text" tabindex="-1"></h2>
       <div id="options" class="options" role="group" aria-labelledby="question-text"></div>
       <p id="question-error" class="error" role="alert" hidden></p>
+      <!-- US-18: back to the question before, with the answer given marked;
+           not shown on the first question. -->
+      <button id="back-button" class="secondary" type="button" hidden>Back</button>
     </section>
 
     <!-- The finished quiz. US-04 brings a finished session back here: the
@@ -68,6 +71,9 @@
       <ul id="result-areas" class="areas" aria-labelledby="areas-title"></ul>
       <h3 id="suggestions-title">What to work on</h3>
       <ol id="result-suggestions" class="suggestions" aria-labelledby="suggestions-title"></ol>
+      <!-- US-18: back to the last question, to change answers. -->
+      <button id="change-button" class="secondary" type="button" hidden>Change answers</button>
+      <p id="result-error" class="error" role="alert" hidden></p>
       <!-- US-09: the same disclaimer as on the start screen. -->
       <p id="result-disclaimer" class="disclaimer" role="note"><strong>Not medical advice.</strong>
         This quiz gives general tips on training and recovery habits. It does

@@ -34,6 +34,11 @@ Dependencies are soft: only US-20 → US-19 (shared text is localized) and US-18
 3. **Result:** nothing changes in scoring; the result is recomputed from the stored answers (US-13), so no new `ScoringVersion`. A finished quiz can go back too; it is then unfinished until the path is complete again.
 4. **Frontend:** a Back button on the question screen (and "Change answers" on the result) shows the previous question with the stored answer marked. `ClientQuestion` needs the given answer for that; it is the user's own answer, not a point or a tag, so the client view rule holds.
 
+**Built (done):** as planned, with these decisions made on the way:
+- Answers stay stored in the order given, so a US-12 repeat still gets exactly the response it got. A change can leave a gap (a follow-up the new value shows, before kept later answers); `ResumeRun` accepts a gap only where it is an open follow-up, never a skipped plain question. Scores and suggestions read the answers in quiz order, so a result never depends on the order answers were given or changed in, and v1's golden files are unchanged.
+- Back reads an answered question with `GET /sessions/{id}/answers/{questionId}`; every step carries `back`, the question before it. A `PUT` returns the step after the changed question: the next answered question (marked, so the user can step forward), or the question to answer now, or done.
+- The change route shares the answer route's throttle parameters (its own `RouteSettings` entry).
+
 **Acceptance tests:** domain tests over `allPaths` (change every answer at every point: the result equals a fresh run with the new answers; dropped follow-ups are gone), `us15Paths` untouched, store contract and DynamoDB Local for the concurrent change, JS tests for Back, and the US-05 layout walk extended so the Back button is checked at 360 px.
 
 ## US-20 — Slovenian and English

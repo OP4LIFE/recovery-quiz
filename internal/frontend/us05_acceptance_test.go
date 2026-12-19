@@ -122,7 +122,7 @@ func TestUS05_TapTargetsAtLeast44pxNoHorizontalScrolling(t *testing.T) {
 
 	// Every button class is at least 44 px tall (3rem = 48 px).
 	rules := parseCSS(t, "styles.css")
-	for _, class := range []string{".primary", ".option"} {
+	for _, class := range []string{".primary", ".secondary", ".option"} {
 		var minHeight string
 		for _, r := range rules {
 			if r.media == "" && strings.Contains(","+strings.ReplaceAll(r.selector, " ", "")+",", ","+class+",") {
@@ -232,6 +232,9 @@ func TestUS05_SimpleReadableDesign(t *testing.T) {
 		{"var(--error)", "var(--card)", "errors"},
 		{"#fff", "var(--accent)", "the Start button"},
 		{"#fff", "var(--accent-dark)", "the Start button, hovered"},
+		{"var(--accent)", "var(--card)", "Back and Change answers (US-18)"},
+		{"var(--accent-dark)", "#f5f8ff", "Back and Change answers, hovered"},
+		{"var(--text)", "#eef4ff", "the answer given, marked (US-18)"},
 	}
 	for _, p := range pairs {
 		fg, bg := color(p.fg), color(p.bg)
@@ -271,6 +274,13 @@ type layoutScreen struct {
 	Boxes       []layoutBox  `json:"boxes"`
 	Texts       []layoutText `json:"texts"`
 	Question    string       `json:"question"`
+	// Tapped is the label of the option the walk tapped on this screen.
+	Tapped string `json:"tapped"`
+	// Marked is the label of the option marked as the answer given
+	// (US-18), on a question shown again by Back.
+	Marked string `json:"marked"`
+	// BackButton is the Back button's box, when it is shown (US-18).
+	BackButton *layoutBox `json:"backButton"`
 	// Result is the result screen's details, on the result screen only.
 	Result *layoutResult `json:"result"`
 }

@@ -33,6 +33,8 @@ Browser (mobile) ──HTTPS──> CloudFront ──/*────────�
 | `POST` | `/sessions` | Create an anonymous session → `201 { sessionId, done, question, progress }` (body ignored) |
 | `GET` | `/sessions/{id}` | Current state, used on refresh → `200 { sessionId, done, question, progress }`: the current question **or** `done: true` · `404 session_not_found` if unknown, malformed or expired |
 | `POST` | `/sessions/{id}/answers` | `{ questionId, value }` → `200 { sessionId, done, question, progress }`: the next question or `done: true` · idempotent per `questionId`: an answer already stored returns the response it got the first time, a different one is `409 answer_conflict` (US-12) |
+| `GET` | `/sessions/{id}/answers/{questionId}` | *Added in US-18.* An answered question again → `200 { sessionId, done, question, progress, back }` with `question.answer` the value given · `409 not_answered` otherwise |
+| `PUT` | `/sessions/{id}/answers/{questionId}` | *Added in US-18.* `{ value }` → changes that answer, `200` the step after it · same value again: same response, nothing stored |
 | `GET` | `/sessions/{id}/result` | `{ total, label, areas[{ area, score }], suggestions[{ id, text, because[{ questionId, answer, text }] }], scoringVersion }` · `409 quiz_not_finished` until every question is answered |
 
 Every response is JSON with `Cache-Control: no-store`, so a refresh always reaches the server (US-04).
@@ -48,6 +50,7 @@ Every error body is `{"error":{"code","message"}}`; the frontend picks its text 
 | `404` | `not_found` | No such route or method |
 | `409` | `not_current_question` | `questionId` is not the current question and was not answered (skipping ahead, unknown, or not on this path) |
 | `409` | `answer_conflict` | `questionId` was already answered with a different value; the first answer stands (US-12). The same value again is a `200` with the original response |
+| `409` | `not_answered` | Going back to or changing a question that has no answer: still to be asked, off the path, or dropped by another change (US-18) |
 | `409` | `quiz_finished` | The session has no more questions |
 | `409` | `quiz_not_finished` | A result is asked for while questions remain (US-07) |
 | `410` | `result_unavailable` | The session's `scoringVersion` is no longer computed by this build (US-13) |

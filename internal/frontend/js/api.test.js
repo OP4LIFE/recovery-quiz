@@ -202,3 +202,52 @@ test("contract: answer moves the session on, a repeat is safe and a different va
   await assert.rejects(api.answer(a.sessionId, q.id, q.options[1].value), { status: 409, code: "answer_conflict" });
   await assert.rejects(api.answer(a.sessionId, next.question.id, "no-such-value"), { status: 400, code: "invalid_option" });
 });
+
+// US-18: going back reads one answered question; changing it sends only
+// the new value, to that question's path.
+test("getAnswer and change use the answer's path, both IDs encoded", async () => {
+  const id = started.sessionId;
+  const shown = { ...started, question: { ...started.question, answer: "a" } };
+  const fetch = fakeFetch({ status: 200, body: shown }, { status: 200, body: started });
+  const api = createApi(fetch, "http://127.0.0.1:1");
+
+  assert.deepEqual(await api.getAnswer(id, "q/1?x"), shown);
+  assert.equal(fetch.calls[0].url, `http://127.0.0.1:1/sessions/${id}/answers/q%2F1%3Fx`);
+  assert.equal(fetch.calls[0].init.method, "GET");
+  assert.equal(fetch.calls[0].init.body, undefined);
+
+  assert.deepEqual(await api.change(id, "q", "b"), started);
+  const { url, init } = fetch.calls[1];
+  assert.equal(url, `http://127.0.0.1:1/sessions/${id}/answers/q`);
+  assert.equal(init.method, "PUT");
+  assert.deepEqual(JSON.parse(init.body), { value: "b" });
+  assert.equal(init.headers["Content-Type"], "application/json");
+  assert.equal(init.credentials, "omit");
+  assert.equal(init.cache, "no-store");
+});
+
+test("change reports a question without an answer by its code", async () => {
+  const fetch = fakeFetch({ status: 409, body: { error: { code: "not_answered", message: "x" } } });
+  await assert.rejects(createApi(fetch).change("../x", "q", "a"), { status: 409, code: "not_answered" });
+  assert.equal(fetch.calls[0].url, "/sessions/..%2Fx/answers/q");
+});
+
+test("contract: going back shows the answer, a change moves on and keeps or drops later answers", { skip: !base && "API_BASE not set" }, async () => {
+  const api = createApi(globalThis.fetch, base);
+  const a = await api.startSession();
+  const q = a.question;
+  const next = await api.answer(a.sessionId, q.id, q.options[0].value);
+  assert.equal(next.back, q.id, "Back from the second question is the first");
+
+  const shown = await api.getAnswer(a.sessionId, next.back);
+  assert.equal(shown.question.id, q.id);
+  assert.equal(shown.question.answer, q.options[0].value);
+  assert.equal(shown.back, undefined, "nothing before the first question");
+
+  const other = q.options[1].value;
+  const after = await api.change(a.sessionId, q.id, other);
+  assert.equal((await api.getAnswer(a.sessionId, q.id)).question.answer, other);
+  assert.deepEqual(await api.change(a.sessionId, q.id, other), after, "the same change twice, the same reply");
+  await assert.rejects(api.answer(a.sessionId, q.id, q.options[0].value), { status: 409, code: "answer_conflict" });
+  await assert.rejects(api.getAnswer(a.sessionId, after.question.id), { status: 409, code: "not_answered" });
+});

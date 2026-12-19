@@ -42,12 +42,12 @@ Parameters:
     Type: Number
     Default: 10
     MinValue: 1
-    Description: Steady requests per second accepted on POST /sessions/{id}/answers.
+    Description: Steady requests per second accepted on POST /sessions/{id}/answers, and separately on PUT /sessions/{id}/answers/{questionId} (changing an answer).
   AnswerThrottleBurst:
     Type: Number
     Default: 20
     MinValue: 1
-    Description: Burst accepted on POST /sessions/{id}/answers.
+    Description: Burst accepted on POST /sessions/{id}/answers, and separately on PUT /sessions/{id}/answers/{questionId}.
   # US-21: CloudFront sends this value in the X-Origin-Verify header and the
   # function refuses every request without it, so the public execute-api URL
   # cannot be used to skip the edge. scripts/deploy.sh generates a random one
@@ -153,6 +153,13 @@ Resources:
             ApiId: !Ref Api
             Method: POST
             Path: /sessions/{id}/answers
+        # US-18: changing an answer writes too.
+        ChangeAnswer:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: PUT
+            Path: /sessions/{id}/answers/{questionId}
 
   # No access logging: request paths carry the session ID, the only key to a
   # session, and it must stay out of logs.
@@ -170,6 +177,9 @@ Resources:
           ThrottlingRateLimit: !Ref CreateSessionThrottleRate
           ThrottlingBurstLimit: !Ref CreateSessionThrottleBurst
         "POST /sessions/{id}/answers":
+          ThrottlingRateLimit: !Ref AnswerThrottleRate
+          ThrottlingBurstLimit: !Ref AnswerThrottleBurst
+        "PUT /sessions/{id}/answers/{questionId}":
           ThrottlingRateLimit: !Ref AnswerThrottleRate
           ThrottlingBurstLimit: !Ref AnswerThrottleBurst
 

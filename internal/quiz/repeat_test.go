@@ -11,8 +11,8 @@ func TestRepeat(t *testing.T) {
 	r := NewRun(bank)
 	mustSubmit(t, r, "q1", "a")
 	mustSubmit(t, r, "q2", "b")
-	afterQ1 := Step{Question: clientQuestion(bank.questions[1]), Progress: Progress{Answered: 1, Total: 3}}
-	afterQ2 := Step{Question: clientQuestion(bank.questions[2]), Progress: Progress{Answered: 2, Total: 3}}
+	afterQ1 := Step{Question: clientQuestion(bank.questions[1]), Progress: Progress{Answered: 1, Total: 3}, Back: "q1"}
+	afterQ2 := Step{Question: clientQuestion(bank.questions[2]), Progress: Progress{Answered: 2, Total: 3}, Back: "q2"}
 
 	tests := []struct {
 		name       string

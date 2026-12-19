@@ -54,13 +54,15 @@ func TestUS07_ShownVisuallyAsBars(t *testing.T) {
 	}
 }
 
-// resultScreen is the last screen a layout walk measured: the result's
-// details as the browser showed them.
+// resultScreen is the result's details as the browser showed them at the
+// end of a layout walk's quiz (before it goes back, US-18).
 func resultScreen(t *testing.T, w layoutWalk) *layoutResult {
 	t.Helper()
-	last := w.Screens[len(w.Screens)-1]
-	if last.Name != "result" || last.Result == nil {
-		t.Fatalf("pick %s: the walk did not end on the result screen", w.Pick)
+	for _, s := range w.Screens {
+		if s.Name == "result" && s.Result != nil {
+			return s.Result
+		}
 	}
-	return last.Result
+	t.Fatalf("pick %s: the walk did not reach the result screen", w.Pick)
+	return nil
 }

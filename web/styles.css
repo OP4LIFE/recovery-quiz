@@ -116,6 +116,7 @@ button:disabled {
 }
 
 .primary:focus-visible,
+.secondary:focus-visible,
 .option:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
@@ -303,6 +304,38 @@ h3 {
 .option.sending {
   box-shadow: inset 0 0 0 1px var(--accent);
   opacity: 1;
+}
+
+/* US-18: the answer given, on a question shown again by Back. */
+.option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #eef4ff;
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 600;
+}
+
+.option[aria-pressed="true"]::after {
+  content: " ✓";
+  color: var(--accent);
+}
+
+/* US-18: Back and Change answers, quieter than the primary action. */
+.secondary {
+  display: block;
+  min-height: 3rem;
+  margin: 1.25rem 0 0;
+  padding: 0 1.5rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.secondary:hover:not(:disabled) {
+  border-color: var(--accent-dark);
+  background: #f5f8ff;
+  color: var(--accent-dark);
 }
 
 @media (min-width: 40rem) {

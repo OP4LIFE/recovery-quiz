@@ -99,7 +99,7 @@ func (r *Run) Score() (Score, error) {
 	}
 	earned := make(map[Area]int, len(Areas))
 	possible := make(map[Area]int, len(Areas))
-	for _, a := range r.answers {
+	for _, a := range r.inBankOrder() {
 		q, _ := r.bank.Question(a.QuestionID) // Submit only records known questions
 		o, _ := q.Option(a.Value)             // and known options.
 		earned[q.Area] += o.Points

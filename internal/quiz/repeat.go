@@ -6,8 +6,8 @@ import (
 )
 
 // ErrAnswerConflict means the question was already answered with a different
-// value (US-12). The first answer stands: answers cannot be changed (going
-// back is US-18, later). The run is unchanged.
+// value (US-12). The first answer stands: an answer is never changed by
+// answering again, only by the separate Change (US-18). The run is unchanged.
 var ErrAnswerConflict = errors.New("the question was already answered with a different value")
 
 // Repeat handles an answer to a question that may have been answered already

@@ -222,6 +222,7 @@ func TestStepWhileAsking(t *testing.T) {
 			Options: []ClientOption{{Value: "a", Label: "A"}, {Value: "b", Label: "B"}},
 		},
 		Progress: Progress{Answered: 1, Total: 3},
+		Back:     "q1",
 	}
 	if got := r.Step(); !reflect.DeepEqual(got, want) {
 		t.Errorf("step = %+v, want %+v", got, want)
@@ -233,7 +234,7 @@ func TestStepWhenDone(t *testing.T) {
 	for _, id := range []string{"q1", "q2", "q3"} {
 		mustSubmit(t, r, id, "b")
 	}
-	want := Step{Done: true, Progress: Progress{Answered: 3, Total: 3}}
+	want := Step{Done: true, Progress: Progress{Answered: 3, Total: 3}, Back: "q3"}
 	if got := r.Step(); !reflect.DeepEqual(got, want) {
 		t.Errorf("step = %+v, want %+v", got, want)
 	}
@@ -261,7 +262,7 @@ func TestStepJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"done":true,"progress":{"answered":3,"total":3}}`; string(got) != want {
+	if want := `{"done":true,"progress":{"answered":3,"total":3},"back":"q3"}`; string(got) != want {
 		t.Errorf("finished JSON =\n%s\nwant\n%s", got, want)
 	}
 }

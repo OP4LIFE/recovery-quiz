@@ -38,6 +38,8 @@ func Run(t *testing.T, newStore func(t *testing.T) session.Store) {
 		{"ConcurrentUpdates", concurrentUpdates},
 		{"ConcurrentSameAnswer", concurrentSameAnswer},
 		{"ConcurrentDifferentAnswers", concurrentDifferentAnswers},
+		{"UpdateDropsAnswers", updateDropsAnswers},
+		{"ConcurrentChanges", concurrentChanges},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { tt.fn(t, newStore(t)) })
@@ -385,5 +387,89 @@ func concurrentDifferentAnswers(t *testing.T, st session.Store) {
 	want := []quiz.Answer{{QuestionID: q.ID, Value: q.Options[winner].Value}}
 	if !reflect.DeepEqual(got.Answers, want) || got.Version != 2 {
 		t.Errorf("stored %+v, want %v at version 2", got, want)
+	}
+}
+
+// A changed answer can drop later ones (US-18): Update stores fewer answers
+// than before, and none of the dropped ones survive.
+func updateDropsAnswers(t *testing.T, st session.Store) {
+	ctx := context.Background()
+	s := sample(t,
+		quiz.Answer{QuestionID: "a", Value: "1"},
+		quiz.Answer{QuestionID: "b", Value: "2"},
+		quiz.Answer{QuestionID: "c", Value: "3"})
+	mustCreate(t, st, s)
+	fewer := []quiz.Answer{{QuestionID: "a", Value: "9"}}
+	if err := st.Update(ctx, s.ID, s.Version, fewer); err != nil {
+		t.Fatal(err)
+	}
+	s.Answers, s.Version = fewer, s.Version+1
+	if got := mustGet(t, st, s.ID); !same(got, s) {
+		t.Errorf("after dropping answers: %+v, want %+v", got, s)
+	}
+}
+
+// Many changes of the same answer at once (US-18), each to a different
+// value, some of which drop follow-ups and some of which add them: every
+// request succeeds, each is applied to the answers the one before it stored
+// (the conditional write refuses a stale one, and Service retries it from
+// a fresh read), and what is stored at the end is a valid run.
+func concurrentChanges(t *testing.T, st session.Store) {
+	svc := service(st)
+	bank := svc.Bank
+	r := quiz.NewRun(bank)
+	for !r.Done() {
+		q, _ := r.Current()
+		v := q.Options[len(q.Options)-1].Value // the most follow-ups
+		if err := r.Submit(q.ID, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := sample(t, r.Answers()...)
+	mustCreate(t, st, s)
+
+	trigger := "training_sessions"
+	q, _ := bank.Question(trigger)
+	// Each request that wins stops writing, so a request loses at most n-1
+	// races: with no more requests than Service's write attempts (5), every
+	// one succeeds. One per option of training_sessions.
+	n := len(q.Options)
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = svc.Change(context.Background(), s.ID, trigger, q.Options[i%len(q.Options)].Value)
+		}()
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("change %d: %v", i, err)
+		}
+	}
+	got := mustGet(t, st, s.ID)
+	run, err := quiz.ResumeRun(bank, got.Answers)
+	if err != nil {
+		t.Fatalf("stored answers are not a valid run: %v (%v)", err, got.Answers)
+	}
+	if _, err := run.Review(trigger); err != nil {
+		t.Errorf("the changed answer is gone: %v", err)
+	}
+	// A write that lost a race was retried, never applied twice or lost:
+	// the version counts exactly the writes that changed something, at most
+	// one per request.
+	if got.Version < 2 || got.Version > int64(n)+1 {
+		t.Errorf("version %d after %d changes", got.Version, n)
+	}
+	// What each request saw is what is stored now, once replayed: the
+	// session state is that of its own answers.
+	state, err := svc.State(context.Background(), s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(state.Step, run.Step()) {
+		t.Errorf("state %+v, want %+v", state.Step, run.Step())
 	}
 }

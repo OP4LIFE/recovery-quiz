@@ -170,3 +170,46 @@ func TestSubmitAnswer(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeChange(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want string // "" means the body must be refused
+	}{
+		{"valid", `{"value":"7_8"}`, "7_8"},
+		{"surrounding whitespace", " {\"value\":\"b\"}\n", "b"},
+		{"escaped string", `{"value":"a\u0062"}`, "ab"},
+
+		{"empty body", ``, ""},
+		{"not JSON", `value=b`, ""},
+		{"null", `null`, ""},
+		{"array", `[{"value":"b"}]`, ""},
+		{"empty object", `{}`, ""},
+		{"two objects", `{"value":"b"}{"value":"b"}`, ""},
+		{"trailing garbage", `{"value":"b"} x`, ""},
+		{"with questionId", `{"questionId":"a","value":"b"}`, ""},
+		{"unknown key", `{"value":"b","points":5}`, ""},
+		{"wrong case key", `{"Value":"b"}`, ""},
+		{"null value", `{"value":null}`, ""},
+		{"number value", `{"value":3}`, ""},
+		{"array value", `{"value":["b"]}`, ""},
+		{"empty value", `{"value":""}`, ""},
+		{"too large", `{"value":"` + strings.Repeat("x", MaxAnswerBytes) + `"}`, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := DecodeChange([]byte(tt.body))
+			if tt.want == "" {
+				var e *Error
+				if !errors.As(err, &e) || e.Status != http.StatusBadRequest || e.Code != CodeInvalidRequest {
+					t.Fatalf("DecodeChange(%q) = %+v, %v; want a 400 %s", tt.body, got, err, CodeInvalidRequest)
+				}
+				return
+			}
+			if err != nil || got.Value != tt.want {
+				t.Fatalf("DecodeChange(%q) = %+v, %v; want %q", tt.body, got, err, tt.want)
+			}
+		})
+	}
+}

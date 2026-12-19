@@ -25,12 +25,12 @@
 | US-15 | Dev | Automated tests for scoring and branching | Done | MVP |
 | US-16 | Reviewer | A README that explains how to run it and why it was built this way | Done | MVP |
 | US-17 | Reviewer | A working demo, with no secrets in the repo | Done | MVP |
-| US-18 | Quiz | Go back and change an earlier answer | Not started | Later |
+| US-18 | Quiz | Go back and change an earlier answer | Done | Later |
 | US-19 | Results | Share or save my result | Not started | Later |
 | US-20 | Quiz | Use the quiz in Slovenian or English | Not started | Later |
 | US-21 | System | Protect the API against abuse (rate limiting) | Done | Later |
 
-**Progress:** MVP 17 of 17 done · Later 1 of 4 started
+**Progress:** MVP 17 of 17 done · Later 2 of 4 started
 
 ---
 
@@ -87,11 +87,11 @@
 ### US-18 — Go back and change an answer · *Later*
 > As a **quiz taker**, I want to go back and change an answer, so that I can fix mistakes.
 
-- [ ] Changing an answer re-evaluates the branching and drops answers to questions that no longer apply
-- [ ] Changing an answer is its own request; a different answer through `POST /answers` is still `409 answer_conflict` (US-12)
-- [ ] The result is recomputed from the new answers; a change on a finished quiz makes it unfinished until the path is complete again
-- [ ] Concurrent changes are safe (conditional write on `version`), and the same change sent twice gives the same response
-- [ ] The frontend has a Back button that shows the previous question with the given answer marked
+- [x] Changing an answer re-evaluates the branching and drops answers to questions that no longer apply — *`Run.Change`: the changed answer keeps its place, later answers stay if their question is still on the path, answers to follow-ups the new value no longer shows (and their own follow-ups) are dropped; a follow-up it now shows is asked next. Checked for every option of every answer at every point of every path (`internal/quiz/us18_acceptance_test.go`, and over HTTP in `internal/api`)*
+- [x] Changing an answer is its own request; a different answer through `POST /answers` is still `409 answer_conflict` (US-12) — *`PUT /sessions/{id}/answers/{questionId}` with `{"value"}`; `GET` on the same path shows an answered question again. A question without an answer is `409 not_answered`*
+- [x] The result is recomputed from the new answers; a change on a finished quiz makes it unfinished until the path is complete again — *results read the answers in quiz order, so they equal a fresh run with the new answers; no new scoring version (the golden files are unchanged). `GET /result` is `409 quiz_not_finished` while a new follow-up is unanswered*
+- [x] Concurrent changes are safe (conditional write on `version`), and the same change sent twice gives the same response — *`Service.Change` writes with the same compare-and-set as answers and retries from a fresh read; keeping a value stores nothing. Store contract `ConcurrentChanges` and `UpdateDropsAnswers` (memory store and DynamoDB Local)*
+- [x] The frontend has a Back button that shows the previous question with the given answer marked — *Back on every question but the first and Change answers on the result; the answer given is marked (`aria-pressed`), a tap keeps or changes it and steps forward. JS tests against the API (`js/us18.test.js`) and the 360 px layout walk going back from the result (`internal/frontend/us18_acceptance_test.go`)*
 
 ### US-20 — Use the quiz in Slovenian or English · *Later*
 > As a **quiz taker**, I want the quiz in my language.

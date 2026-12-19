@@ -236,6 +236,7 @@ func checkInternal(t *testing.T, err error) {
 	for _, sentinel := range []error{
 		session.ErrNotFound, session.ErrConflict, context.Canceled,
 		quiz.ErrInvalidOption, quiz.ErrNotCurrentQuestion, quiz.ErrFinished, quiz.ErrAnswerConflict,
+		quiz.ErrNotAnswered,
 	} {
 		if errors.Is(err, sentinel) {
 			t.Errorf("error %q matches %v", err, sentinel)

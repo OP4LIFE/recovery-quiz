@@ -8,6 +8,10 @@
 // ?pick=first|last|middle chooses which option to tap, so that different
 // runs take different paths. Question texts are read from the page, never
 // written here.
+//
+// From the result, it goes back (US-18): Change answers, then Back to the
+// first question, measuring each ("back n", n questions before it), then
+// taps the marked answers forward to the result again.
 
 const pick = new URLSearchParams(location.search).get("pick") || "first";
 const $ = (id) => document.getElementById(id);
@@ -55,6 +59,8 @@ function measure(name) {
     boxes: all.map(box),
     texts: texts.map((e) => ({ what: describe(e), px: parseFloat(getComputedStyle(e).fontSize) })),
     question: $("question-screen").hidden ? "" : $("question-text").textContent,
+    marked: $("question-screen").hidden ? "" : markedLabel(),
+    backButton: shown($("back-button")) ? box($("back-button")) : null,
     result: $("result-screen").hidden ? null : measureResult(),
   };
 }
@@ -76,6 +82,11 @@ function measureResult() {
       because: li.querySelector(".because") ? li.querySelector(".because").textContent : "",
     })),
   };
+}
+
+function markedLabel() {
+  const b = $("options").querySelector('button[aria-pressed="true"]');
+  return b ? b.textContent : "";
 }
 
 function choose(options) {
@@ -100,13 +111,44 @@ async function walk() {
     if (n > 20) {
       throw new Error("more than 20 questions");
     }
-    screens.push(measure(`question ${n}`));
+    const screen = measure(`question ${n}`);
+    const option = choose([...$("options").children]);
+    screen.tapped = option.textContent;
+    screens.push(screen);
     const before = $("progress").textContent;
-    choose([...$("options").children]).click();
+    option.click();
     await until(`the step after question ${n}`, () => !$("result-screen").hidden || ($("progress").textContent !== before && !$("options").children[0].disabled));
   }
   await until("the result", () => $("result-total").textContent !== "" && $("result-areas").children.length > 0);
   screens.push(measure("result"));
+
+  // US-18: Change answers, then Back to the first question.
+  const atQuestion = (what) => until(what, () => !$("question-screen").hidden && $("options").children.length > 0 && !$("options").children[0].disabled && markedLabel() !== "");
+  $("change-button").click();
+  await atQuestion("the last question again");
+  for (let n = 0; ; n++) {
+    if (n > 20) {
+      throw new Error("Back went on for more than 20 questions");
+    }
+    const answered = $("progress").textContent;
+    screens.push(measure(`back ${Number(answered.match(/\d+/)[0]) - 1}`));
+    if (!shown($("back-button"))) {
+      break;
+    }
+    $("back-button").click();
+    await until(`the question before, from ${answered}`, () => $("progress").textContent !== answered && markedLabel() !== "" && !$("options").children[0].disabled);
+  }
+  // Forward again through the marked answers, to the result.
+  for (let n = 0; $("result-screen").hidden; n++) {
+    if (n > 20) {
+      throw new Error("more than 20 questions forward");
+    }
+    const answered = $("progress").textContent;
+    $("options").querySelector('button[aria-pressed="true"]').click();
+    await until(`the step after ${answered}`, () => !$("result-screen").hidden || ($("progress").textContent !== answered && !$("options").children[0].disabled));
+  }
+  await until("the result again", () => $("result-total").textContent !== "" && !$("change-button").disabled);
+  screens.push(measure("result again"));
   return { pick, screens };
 }
 

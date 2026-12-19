@@ -26,6 +26,12 @@ function sessionPath(id) {
   return "/sessions/" + encodeURIComponent(id);
 }
 
+// answerPath is the URL path of one answer of a session. Both IDs are
+// encoded, so neither can reach another route.
+function answerPath(id, questionId) {
+  return sessionPath(id) + "/answers/" + encodeURIComponent(questionId);
+}
+
 // createApi returns the API calls over fetchFn (window.fetch in the browser,
 // a fake in tests). base is prepended to every path: "" in the browser.
 export function createApi(fetchFn = globalThis.fetch.bind(globalThis), base = "") {
@@ -78,5 +84,13 @@ export function createApi(fetchFn = globalThis.fetch.bind(globalThis), base = ""
     // Sending the same answer again is safe (US-12): the server returns the
     // same next state, so a retry after a lost reply never skips a question.
     answer: (id, questionId, value) => request("POST", sessionPath(id) + "/answers", { questionId, value }),
+    // getAnswer shows an answered question again (US-18): the same shape,
+    // with question.answer set to the value given. It is what Back shows.
+    getAnswer: (id, questionId) => request("GET", answerPath(id, questionId)),
+    // change replaces the answer to an answered question (US-18) and
+    // resolves to the step after it: the next answered question shown again,
+    // the next question to answer, or done. Answers that no longer apply are
+    // dropped by the server. Sending the same change twice is safe.
+    change: (id, questionId, value) => request("PUT", answerPath(id, questionId), { value }),
   };
 }

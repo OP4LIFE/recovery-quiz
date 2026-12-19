@@ -14,6 +14,8 @@ import (
 //	POST /sessions                start an anonymous session → 201 State
 //	GET  /sessions/{id}           the session's current step  → 200 State
 //	POST /sessions/{id}/answers   answer the current question → 200 State (the next step)
+//	GET  /sessions/{id}/answers/{questionId}  an answered question again → 200 State (US-18)
+//	PUT  /sessions/{id}/answers/{questionId}  change that answer → 200 State (the step after it)
 //	GET  /sessions/{id}/result    the finished quiz's result  → 200 quiz.Result
 //
 // An unknown, malformed or expired session is 404 session_not_found on every
@@ -24,6 +26,11 @@ import (
 // storing anything; a different answer to an answered question is 409
 // answer_conflict. Concurrent requests are serialised by a conditional
 // write in storage, so the quiz never moves twice.
+//
+// Changing an answer is its own request (US-18): PUT with {"value":"..."}.
+// It drops answers to questions that no longer apply and returns the step
+// after the changed question. The same change twice gets the same response;
+// a question without an answer is 409 not_answered.
 //
 // Every response is JSON and marked Cache-Control: no-store, so a refresh
 // always asks the server for the current state (US-04). Any other path or
@@ -44,6 +51,8 @@ func NewHandler(svc *session.Service, log *slog.Logger) *Handler {
 	h.mux.HandleFunc("POST /sessions", h.startSession)
 	h.mux.HandleFunc("GET /sessions/{id}", h.getSession)
 	h.mux.HandleFunc("POST /sessions/{id}/answers", h.postAnswer)
+	h.mux.HandleFunc("GET /sessions/{id}/answers/{questionId}", h.getAnswer)
+	h.mux.HandleFunc("PUT /sessions/{id}/answers/{questionId}", h.putAnswer)
 	h.mux.HandleFunc("GET /sessions/{id}/result", h.getResult)
 	h.mux.HandleFunc("/", h.notFound)
 	return h
@@ -86,6 +95,34 @@ func (h *Handler) postAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.Answer(r.Context(), r.PathValue("id"), req.QuestionID, req.Value)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.write(w, http.StatusOK, st)
+}
+
+func (h *Handler) getAnswer(w http.ResponseWriter, r *http.Request) {
+	st, err := h.svc.Review(r.Context(), r.PathValue("id"), r.PathValue("questionId"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.write(w, http.StatusOK, st)
+}
+
+func (h *Handler) putAnswer(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, MaxAnswerBytes+1))
+	if err != nil {
+		h.fail(w, r, invalidRequest(err))
+		return
+	}
+	req, err := DecodeChange(body)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	st, err := h.svc.Change(r.Context(), r.PathValue("id"), r.PathValue("questionId"), req.Value)
 	if err != nil {
 		h.fail(w, r, err)
 		return

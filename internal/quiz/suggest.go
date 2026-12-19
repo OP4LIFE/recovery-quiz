@@ -17,7 +17,7 @@ type Suggestion struct {
 	// Text is the suggestion in English.
 	Text string `json:"text"`
 	// Because lists the answers that triggered the suggestion, in the order
-	// they were given. It is never empty.
+	// of the quiz. It is never empty.
 	Because []Reason `json:"because"`
 }
 
@@ -253,10 +253,11 @@ func (g givenAnswer) reason() Reason {
 	}
 }
 
-// givenAnswers looks up the question and option of every answer, in order.
+// givenAnswers looks up the question and option of every answer, in the
+// order of the quiz (inBankOrder).
 func (r *Run) givenAnswers() []givenAnswer {
 	out := make([]givenAnswer, 0, len(r.answers))
-	for _, a := range r.answers {
+	for _, a := range r.inBankOrder() {
 		q, _ := r.bank.Question(a.QuestionID) // Submit only records known questions
 		o, _ := q.Option(a.Value)             // and known options.
 		out = append(out, givenAnswer{question: q, option: o})

@@ -34,11 +34,14 @@ const progressBar = el("progress-bar");
 const questionText = el("question-text");
 const options = el("options");
 const questionError = el("question-error");
+const backButton = el("back-button");
 const resultScreen = el("result-screen");
 const resultTotal = el("result-total");
 const resultLabel = el("result-label");
 const resultAreas = el("result-areas");
 const resultSuggestions = el("result-suggestions");
+const changeButton = el("change-button");
+const resultError = el("result-error");
 
 function message(code) {
   return code ? messages[code] || fallbackMessage : "";
@@ -67,6 +70,15 @@ function render(state) {
   questionNotice.textContent = state.screen === "question" && state.notice ? notices[state.notice] || "" : "";
   questionError.hidden = !(state.screen === "question" && state.error);
   questionError.textContent = state.screen === "question" ? message(state.error) : "";
+  // US-18: Back (and Change answers on the result) shows the question
+  // before; there is none before the first question.
+  const canGoBack = Boolean(state.session && state.session.back);
+  backButton.hidden = !(state.screen === "question" && canGoBack);
+  backButton.disabled = state.busy;
+  changeButton.hidden = !(state.screen === "result" && canGoBack);
+  changeButton.disabled = state.busy;
+  resultError.hidden = !(state.screen === "result" && state.error);
+  resultError.textContent = state.screen === "result" ? message(state.error) : "";
   if (state.screen === "question" && state.session && state.session.question) {
     renderQuestion(state.session);
     for (const b of options.children) {
@@ -139,7 +151,8 @@ function renderResult(result) {
 let shownStep = null;
 
 function renderQuestion({ sessionId, question, progress: p }) {
-  const step = `${sessionId}/${p.answered}/${question.id}`;
+  const given = question.answer || "";
+  const step = `${sessionId}/${p.answered}/${question.id}/${given}`;
   if (step === shownStep) {
     return;
   }
@@ -155,6 +168,10 @@ function renderQuestion({ sessionId, question, progress: p }) {
       b.className = "option";
       b.value = o.value;
       b.textContent = o.label;
+      // US-18: a question shown again by Back marks the answer given.
+      if (given) {
+        b.setAttribute("aria-pressed", String(o.value === given));
+      }
       return b;
     }),
   );
@@ -171,6 +188,8 @@ const app = createApp({
 });
 startButton.addEventListener("click", () => app.start());
 resumeRetry.addEventListener("click", () => app.resume());
+backButton.addEventListener("click", () => app.back());
+changeButton.addEventListener("click", () => app.back());
 // One listener for every option of every question: a tap answers with its
 // value. Retrying after an error is tapping an option again.
 options.addEventListener("click", (event) => {

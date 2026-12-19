@@ -23,6 +23,7 @@ const (
 	CodeInvalidOption      = "invalid_option"
 	CodeNotCurrentQuestion = "not_current_question"
 	CodeAnswerConflict     = "answer_conflict"
+	CodeNotAnswered        = "not_answered"
 	CodeQuizFinished       = "quiz_finished"
 	CodeQuizNotFinished    = "quiz_not_finished"
 	CodeResultUnavailable  = "result_unavailable"
@@ -86,6 +87,11 @@ var rejections = []rejection{
 	// first answer stands. The client reloads the session state to see it.
 	{quiz.ErrAnswerConflict, http.StatusConflict, CodeAnswerConflict,
 		"That question was already answered differently. Reload to see where you are."},
+	// Going back or changing an answer (US-18) to a question that has no
+	// answer: still to be asked, off the path, or dropped by another change.
+	// The client's view is out of date, as with not_current_question.
+	{quiz.ErrNotAnswered, http.StatusConflict, CodeNotAnswered,
+		"That question has no answer to change. Reload to see where you are."},
 	{quiz.ErrFinished, http.StatusConflict, CodeQuizFinished,
 		"This quiz is already finished."},
 	{quiz.ErrNotFinished, http.StatusConflict, CodeQuizNotFinished,

@@ -42,17 +42,63 @@ func NewRun(bank *Bank) *Run {
 	return &Run{bank: bank}
 }
 
-// ResumeRun rebuilds a run from answers stored earlier. Each answer is replayed
-// through Submit, so stored data is checked by the same rules as live answers
-// and a tampered or outdated record is refused instead of trusted.
+// ResumeRun rebuilds a run from answers stored earlier, in the order they were
+// given. Stored data is checked, not trusted, so a tampered or outdated
+// record is refused: every answer must be to a known question, answered once,
+// with one of its options, and on the path the answers before it lead to
+// (a follow-up only after its trigger was given a value that shows it).
+//
+// It accepts what Submit and Change can produce. Without a change that is
+// exactly the answers Submit would take one after the other. A change (US-18)
+// can open a gap: a new follow-up of the changed answer is still to be asked
+// while answers to later questions on the path are kept, so an answer after
+// a gap is accepted if its question is on the path.
 func ResumeRun(bank *Bank, answers []Answer) (*Run, error) {
 	r := NewRun(bank)
 	for i, a := range answers {
-		if err := r.Submit(a.QuestionID, a.Value); err != nil {
+		if err := r.restore(a); err != nil {
 			return nil, fmt.Errorf("stored answer %d (%q): %w", i, a.QuestionID, err)
 		}
 	}
 	return r, nil
+}
+
+// restore appends a stored answer after checking it as ResumeRun describes.
+func (r *Run) restore(a Answer) error {
+	if r.Done() {
+		return ErrFinished
+	}
+	q, ok := r.bank.Question(a.QuestionID)
+	if !ok {
+		return fmt.Errorf("%w: unknown question", ErrNotCurrentQuestion)
+	}
+	if r.indexOf(a.QuestionID) >= 0 {
+		return fmt.Errorf("%w: answered twice", ErrNotCurrentQuestion)
+	}
+	if !r.onPath(q) {
+		return fmt.Errorf("%w: not on the path of the answers before it", ErrNotCurrentQuestion)
+	}
+	if !r.onlyGapsBefore(r.bank.index[q.ID]) {
+		return fmt.Errorf("%w: skips a question", ErrNotCurrentQuestion)
+	}
+	if !hasOption(q, a.Value) {
+		return fmt.Errorf("%w: %q", ErrInvalidOption, a.Value)
+	}
+	r.answers = append(r.answers, a)
+	return nil
+}
+
+// onlyGapsBefore reports whether every question still to be asked before
+// bank index end is a gap a change can leave (US-18): a follow-up, which
+// states only leaves open when its trigger shows it or is open itself. An
+// open plain question before end means an answer at end would skip it.
+func (r *Run) onlyGapsBefore(end int) bool {
+	for i, st := range r.states()[:end] {
+		if st == stateOpen && r.bank.questions[i].ShowIf == nil {
+			return false
+		}
+	}
+	return true
 }
 
 // Current returns the question the user must answer now. ok is false when the
@@ -87,15 +133,17 @@ func (r *Run) Submit(questionID, value string) error {
 	return nil
 }
 
-// Answers returns the answers given so far, in order.
+// Answers returns the answers given so far, in the order they were given:
+// what is stored. A changed answer keeps its place (US-18).
 func (r *Run) Answers() []Answer {
 	return append([]Answer(nil), r.answers...)
 }
 
 // Progress returns how far the user is. Total is the length of the path the
 // user is on as far as it is known now: a follow-up counts until an answer
-// rules it out. So Total never grows during a run, it can only shrink when a
-// branch is not taken, and it equals Answered once the run is done.
+// rules it out. So Total never grows while questions are answered, it can
+// only shrink when a branch is not taken, and it equals Answered once the run
+// is done. Only changing an answer (US-18) can make it grow again.
 func (r *Run) Progress() Progress {
 	_, remaining := r.plan()
 	return Progress{Answered: len(r.answers), Total: len(r.answers) + remaining}
@@ -108,33 +156,15 @@ func (r *Run) nextIndex() int {
 	return next
 }
 
-// plan walks the bank in order and is the single place that decides question
-// order and branching (US-03). It returns the bank index of the next question
-// to ask (-1 when the run is finished) and how many questions are still to
-// be asked, counting follow-ups whose trigger is not answered yet.
-//
-// A question is skipped when its trigger was answered with a value that does
-// not trigger it, or when its trigger was itself skipped. Because a trigger
-// always comes earlier in the bank, it is decided before its follow-up is
-// reached. The walk follows bank order and only looks values up in maps, so
-// it is deterministic (US-13).
+// plan is the single place that decides question order and branching
+// (US-03). It returns the bank index of the next question to ask (-1 when the
+// run is finished) and how many questions are still to be asked, counting
+// follow-ups whose trigger is not answered yet.
 func (r *Run) plan() (next, remaining int) {
-	given := make(map[string]string, len(r.answers))
-	for _, a := range r.answers {
-		given[a.QuestionID] = a.Value
-	}
-	skipped := make(map[string]bool)
 	next = -1
-	for i, q := range r.bank.questions {
-		if _, ok := given[q.ID]; ok {
+	for i, st := range r.states() {
+		if st != stateOpen {
 			continue
-		}
-		if c := q.ShowIf; c != nil {
-			v, answered := given[c.QuestionID]
-			if skipped[c.QuestionID] || (answered && !c.accepts(v)) {
-				skipped[q.ID] = true
-				continue
-			}
 		}
 		if next < 0 {
 			next = i
@@ -142,6 +172,90 @@ func (r *Run) plan() (next, remaining int) {
 		remaining++
 	}
 	return next, remaining
+}
+
+// questionState is where one bank question stands in a run.
+type questionState uint8
+
+const (
+	// stateOpen: on the path (as far as is known) and not answered yet.
+	stateOpen questionState = iota
+	// stateAnswered: answered; every answer is on the path.
+	stateAnswered
+	// stateSkipped: off the path, so never asked.
+	stateSkipped
+)
+
+// states walks the bank in order and gives the state of every question, by
+// bank index.
+//
+// A question is skipped when its trigger was answered with a value that does
+// not trigger it, or when its trigger was itself skipped. Because a trigger
+// always comes earlier in the bank, it is decided before its follow-up is
+// reached. The walk follows bank order and only looks values up in maps, so
+// it is deterministic (US-13).
+func (r *Run) states() []questionState {
+	given := r.given()
+	out := make([]questionState, len(r.bank.questions))
+	for i, q := range r.bank.questions {
+		if _, ok := given[q.ID]; ok {
+			out[i] = stateAnswered
+			continue
+		}
+		if c := q.ShowIf; c != nil {
+			v, answered := given[c.QuestionID]
+			if out[r.bank.index[c.QuestionID]] == stateSkipped || (answered && !c.accepts(v)) {
+				out[i] = stateSkipped
+			}
+		}
+	}
+	return out
+}
+
+// given maps every answered question to its value.
+func (r *Run) given() map[string]string {
+	given := make(map[string]string, len(r.answers))
+	for _, a := range r.answers {
+		given[a.QuestionID] = a.Value
+	}
+	return given
+}
+
+// onPath reports whether q may be answered after r's answers: it is not a
+// follow-up, or its trigger was answered with a value that shows it. A
+// trigger that was not answered (skipped, or still to be asked) does not.
+func (r *Run) onPath(q Question) bool {
+	c := q.ShowIf
+	if c == nil {
+		return true
+	}
+	i := r.indexOf(c.QuestionID)
+	return i >= 0 && c.accepts(r.answers[i].Value)
+}
+
+// indexOf is the position of questionID's answer in r.answers, or -1.
+func (r *Run) indexOf(questionID string) int {
+	for i, a := range r.answers {
+		if a.QuestionID == questionID {
+			return i
+		}
+	}
+	return -1
+}
+
+// inBankOrder returns the answers in the order of the bank, which is the
+// order the questions are shown in. Results are computed from it, so they
+// depend on the answers alone, never on the order they were given or
+// changed in (US-13, US-18). Without a change the two orders are the same.
+func (r *Run) inBankOrder() []Answer {
+	given := r.given()
+	out := make([]Answer, 0, len(r.answers))
+	for _, q := range r.bank.questions {
+		if v, ok := given[q.ID]; ok {
+			out = append(out, Answer{QuestionID: q.ID, Value: v})
+		}
+	}
+	return out
 }
 
 // Progress is how far a user is through the quiz, e.g. "4 / 10".
