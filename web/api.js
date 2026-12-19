@@ -69,10 +69,13 @@ export function createApi(fetchFn = globalThis.fetch.bind(globalThis), base = ""
   }
 
   return {
-    // startSession creates an anonymous session (US-01). It sends no body:
-    // the server needs nothing about the user to start. Resolves to the
-    // session state: { sessionId, done, question, progress }.
-    startSession: () => request("POST", "/sessions"),
+    // startSession creates an anonymous session (US-01) in language, the
+    // code chosen on the start screen (US-20): the body is { language } and
+    // nothing else, since the server needs nothing about the user to start.
+    // Without a language it sends no body, and the server picks English.
+    // Resolves to the session state: { sessionId, language, done, question,
+    // progress }, its texts in the session's language.
+    startSession: (language) => request("POST", "/sessions", language === undefined ? undefined : { language }),
     // getSession reads a session's current state (US-04): the same shape as
     // startSession, recomputed by the server from the stored answers.
     getSession: (id) => request("GET", sessionPath(id)),

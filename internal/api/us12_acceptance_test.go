@@ -55,7 +55,7 @@ func TestUS12_SameAnswerTwiceSameResponse(t *testing.T) {
 			if w.Code != http.StatusOK {
 				t.Fatalf("%s: retry of %s: %d %s", where(answers), a.QuestionID, w.Code, w.Body)
 			}
-			want := session.State{SessionID: id, Step: resume(t, bank, answers[:i+1]).Step()}
+			want := session.State{SessionID: id, Language: quiz.English, Step: resume(t, bank, answers[:i+1]).Step()}
 			if got := state(t, w); !reflect.DeepEqual(got, want) {
 				t.Fatalf("%s: retry of %s got %+v, want the original %+v", where(answers), a.QuestionID, got, want)
 			}

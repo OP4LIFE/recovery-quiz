@@ -53,6 +53,14 @@ Dependencies are soft: only US-20 → US-19 (shared text is localized) and US-18
 
 **Acceptance tests:** a full run in each language over the Go API (every question and the result in that language, the same scores as in English), the layout walk in Slovenian (longer words at 360 px), and US-10's text check extended to the Slovenian texts.
 
+**Built (done):** as planned, with these decisions made on the way:
+- Localizing is a step after scoring: `Run` still computes steps, scores and suggestions in English, and `Bank.LocalizeStep` / `Bank.LocalizeResult` swap only the texts (`internal/quiz/language.go`). The result in another language is the English one with other words, by construction, and `session.Service` applies the session's language to every state and result in one place.
+- The Slovenian texts are `TextSL`, `TopicSL`, `LabelSL` and the rules' `TextSL`, each next to its English text. A third language would mean a new field per text; two did not justify a translation table.
+- A start body is strict, like an answer's: `{}` or no body is English, `{"language":"sl"}` is Slovenian, an unknown code is `400 unknown_language`, and anything else (personal data included) is `400 invalid_request`, where the MVP ignored the body.
+- The DynamoDB item gets an optional `language` attribute: items from before US-20 have none and read as English.
+- The page's texts are `data-i18n` keys into `web/i18n.js`, with the English text left in `index.html` for the moment before the script runs. The disclaimer is the exception: twins in `index.html` with `lang`/`data-lang`, and one CSS rule shows the one in `<html lang>`, so no script ever touches it (US-09).
+- The language switch is offered only on the start screen; a reload follows the session's language, not the browser's.
+
 ## US-19 — Share or save the result
 
 **Decision first:** keep it client-only, or add a share link.

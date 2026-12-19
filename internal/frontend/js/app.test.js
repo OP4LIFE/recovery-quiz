@@ -34,7 +34,7 @@ test("the app opens on the start screen, with nothing in flight", () => {
   const { app, renders } = setup(async () => started);
   app.show();
   assert.deepEqual(renders, [initialState()]);
-  assert.deepEqual(app.state, { screen: "start", busy: false, error: null, notice: null, session: null, result: null, answering: null });
+  assert.deepEqual(app.state, { language: "en", screen: "start", busy: false, error: null, notice: null, session: null, result: null, answering: null });
 });
 
 test("Start shows busy, creates a session and moves to its first question", async () => {
@@ -52,7 +52,7 @@ test("Start shows busy, creates a session and moves to its first question", asyn
   reply.resolve(started);
   await done;
   assert.equal(calls, 1);
-  assert.deepEqual(app.state, { screen: "question", busy: false, error: null, notice: null, session: started, result: null, answering: null });
+  assert.deepEqual(app.state, { language: "en", screen: "question", busy: false, error: null, notice: null, session: started, result: null, answering: null });
   assert.deepEqual(renders.at(-1), app.state, "every change is rendered");
 });
 
@@ -78,7 +78,7 @@ test("a failed Start stays on the start screen with the error code, and can be r
   const { app } = setup(() => replies.shift());
 
   await app.start();
-  assert.deepEqual(app.state, { screen: "start", busy: false, error: NETWORK_ERROR, notice: null, session: null, result: null, answering: null });
+  assert.deepEqual(app.state, { language: "en", screen: "start", busy: false, error: NETWORK_ERROR, notice: null, session: null, result: null, answering: null });
 
   await app.start();
   assert.equal(app.state.screen, "question");

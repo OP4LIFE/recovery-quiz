@@ -30,11 +30,12 @@ func TestUS02_OneQuestionPerScreenWithProgress(t *testing.T) {
 		t.Errorf("#progress-bar is a <%s>, want a <progress>", tag)
 	}
 
-	// main.js shows the server's progress, "Question n of total", and builds
+	// main.js shows the server's progress, "Question n of total" (in the
+	// page's language, US-20), and builds
 	// the options of the current question only, replacing the last ones.
 	main := readWeb(t, "main.js")
 	for _, want := range []string{
-		"progress.textContent = `Question ${p.answered + 1} of ${p.total}`;",
+		`progress.textContent = t(language, "progress", { n: p.answered + 1, total: p.total });`,
 		"progressBar.max = p.total;",
 		"progressBar.value = p.answered;",
 		"options.replaceChildren(",

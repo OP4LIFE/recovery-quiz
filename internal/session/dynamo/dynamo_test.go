@@ -133,6 +133,7 @@ func TestItemLayout(t *testing.T) {
 		ID:             "3f1c2b9a-7d4e-4a6b-9c8d-0e1f2a3b4c5d",
 		Answers:        []quiz.Answer{{QuestionID: "sleep_hours", Value: "7_8"}, {QuestionID: "sleep_quality", Value: "3"}},
 		ScoringVersion: "v1",
+		Language:       quiz.Slovenian,
 		Version:        3,
 		ExpiresAt:      time.Unix(1_800_000_123, 0),
 	}
@@ -149,6 +150,7 @@ func TestItemLayout(t *testing.T) {
 			}},
 		}},
 		"scoringVersion": &types.AttributeValueMemberS{Value: "v1"},
+		"language":       &types.AttributeValueMemberS{Value: "sl"},
 		"version":        &types.AttributeValueMemberN{Value: "3"},
 		"expiresAt":      &types.AttributeValueMemberN{Value: "1800000123"},
 	}
@@ -161,8 +163,17 @@ func TestItemLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(back.Answers, s.Answers) || back.ID != s.ID || back.Version != s.Version ||
-		back.ScoringVersion != s.ScoringVersion || !back.ExpiresAt.Equal(s.ExpiresAt) {
+		back.ScoringVersion != s.ScoringVersion || back.Language != s.Language || !back.ExpiresAt.Equal(s.ExpiresAt) {
 		t.Errorf("fromItem(toItem(s)) = %+v, want %+v", back, s)
+	}
+	// A session without a language (written before US-20) has no language
+	// attribute, and reads back without one: English (session.Service).
+	old := toItem(session.Session{ID: s.ID, ScoringVersion: "v1", Version: 1})
+	if _, ok := old[attrLanguage]; ok {
+		t.Errorf("a session without a language stores %#v", old[attrLanguage])
+	}
+	if back, err := fromItem(old); err != nil || back.Language != "" {
+		t.Errorf("an item without a language reads as %q, %v", back.Language, err)
 	}
 	// An empty session stores an empty list, not a missing attribute.
 	if l, ok := toItem(session.Session{})[attrAnswers].(*types.AttributeValueMemberL); !ok || len(l.Value) != 0 {
@@ -203,6 +214,7 @@ func TestFromItemRefusesMalformed(t *testing.T) {
 		{"fractional version", func(m map[string]types.AttributeValue) { m[attrVersion] = &types.AttributeValueMemberN{Value: "1.5"} }},
 		{"no expiry", func(m map[string]types.AttributeValue) { delete(m, attrExpiresAt) }},
 		{"expiry as string", func(m map[string]types.AttributeValue) { m[attrExpiresAt] = &types.AttributeValueMemberS{Value: "1"} }},
+		{"language as number", func(m map[string]types.AttributeValue) { m[attrLanguage] = &types.AttributeValueMemberN{Value: "1"} }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

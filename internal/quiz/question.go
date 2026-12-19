@@ -60,8 +60,10 @@ type Option struct {
 	// Value is what the client sends back. It is stored in the session, so
 	// it must stay stable once released.
 	Value string
-	// Label is the text shown to the user.
-	Label string
+	// Label is the text shown to the user, in English; LabelSL is the same
+	// label in Slovenian (US-20, see LabelIn).
+	Label   string
+	LabelSL string
 	// Points is this answer's contribution to the area score; higher is better.
 	Points int
 	// Tags trigger suggestions when this option is chosen.
@@ -97,12 +99,18 @@ type Question struct {
 	ID   string
 	Area Area
 	Kind Kind
-	Text string
+	// Text is the question in English; TextSL is the same question in
+	// Slovenian (US-20, see TextIn). The default bank has both for every
+	// question, and every other text too (a test checks).
+	Text   string
+	TextSL string
 	// Topic is a short name for the question, such as "Sleep per night".
 	// A suggestion quotes it with the answer that triggered it (US-08):
 	// "Sleep per night: Under 6 hours". The default bank sets it on every
 	// question (a test checks); when empty, suggestions quote Text instead.
-	Topic   string
+	Topic string
+	// TopicSL is Topic in Slovenian (US-20).
+	TopicSL string
 	Options []Option
 	// ShowIf, when set, asks this question only if an earlier answer
 	// triggers it. Nil means the question is always asked. It never leaves

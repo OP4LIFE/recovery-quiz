@@ -27,6 +27,7 @@ var domainErrors = map[string]error{
 	"ErrFinished":                  quiz.ErrFinished,
 	"ErrNotFinished":               quiz.ErrNotFinished,
 	"ErrUnsupportedScoringVersion": quiz.ErrUnsupportedScoringVersion,
+	"ErrUnknownLanguage":           quiz.ErrUnknownLanguage,
 }
 
 func TestErrorFor(t *testing.T) {
@@ -37,6 +38,7 @@ func TestErrorFor(t *testing.T) {
 		wantCode   string
 	}{
 		{"invalid option", quiz.ErrInvalidOption, http.StatusBadRequest, CodeInvalidOption},
+		{"unknown language", quiz.ErrUnknownLanguage, http.StatusBadRequest, CodeUnknownLanguage},
 		{"not current", quiz.ErrNotCurrentQuestion, http.StatusConflict, CodeNotCurrentQuestion},
 		{"answer conflict", quiz.ErrAnswerConflict, http.StatusConflict, CodeAnswerConflict},
 		{"not answered", quiz.ErrNotAnswered, http.StatusConflict, CodeNotAnswered},

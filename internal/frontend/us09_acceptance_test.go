@@ -22,52 +22,80 @@ import (
 // The disclaimer is static text in index.html, a direct child of the start
 // and result screens: whenever main.js shows one of those screens, it shows
 // the disclaimer too, and nothing in the scripts may touch it.
+//
+// Since US-20 it is there once per language, as twins: the English one
+// (disclaimerIDs) and the Slovenian one (its ID + "-sl"), the last
+// children of their screen. styles.css shows the one in the page's
+// language; us20_acceptance_test.go checks that in a browser.
 
-// disclaimerIDs are the disclaimer's elements, one per screen that must
-// show it.
+// disclaimerIDs are the disclaimer's English elements, one per screen that
+// must show it.
 var disclaimerIDs = map[string]string{
 	"start-screen":  "start-disclaimer",
 	"result-screen": "result-disclaimer",
+}
+
+// disclaimerLanguages are the languages the disclaimer is in, in the order
+// of their twins on each screen; the first is disclaimerIDs.
+var disclaimerLanguages = []string{"en", "sl"}
+
+// disclaimerID is the ID of screen's disclaimer in lang.
+func disclaimerID(screenID, lang string) string {
+	if lang == disclaimerLanguages[0] {
+		return disclaimerIDs[screenID]
+	}
+	return disclaimerIDs[screenID] + "-" + lang
 }
 
 // AC: The disclaimer is visible on the start page and on the results page.
 func TestUS09_DisclaimerOnStartAndResultScreens(t *testing.T) {
 	page := parsePage(t, "index.html")
 
-	var texts []string
+	texts := map[string][]string{}
 	for _, screenID := range []string{"start-screen", "result-screen"} {
 		screen := page.byID(t, screenID)
-		d := page.byID(t, disclaimerIDs[screenID])
-		// A direct child, so it is shown exactly when its screen is: no
-		// wrapper in between that could be hidden on its own.
-		direct := false
-		for _, c := range screen.children {
-			direct = direct || c == d
+		for i, lang := range disclaimerLanguages {
+			d := page.byID(t, disclaimerID(screenID, lang))
+			// A direct child, so it is shown exactly when its screen is: no
+			// wrapper in between that could be hidden on its own.
+			direct := false
+			for _, c := range screen.children {
+				direct = direct || c == d
+			}
+			if !direct {
+				t.Errorf("#%s is not a direct child of #%s", d.attrs["id"], screenID)
+			}
+			if _, hidden := d.attr("hidden"); hidden {
+				t.Errorf("#%s is hidden", d.attrs["id"])
+			}
+			if c := d.attrs["class"]; c != "disclaimer" {
+				t.Errorf("#%s class = %q, want disclaimer", d.attrs["id"], c)
+			}
+			if role := d.attrs["role"]; role != "note" {
+				t.Errorf("#%s role = %q, want note", d.attrs["id"], role)
+			}
+			// Its language, for screen readers and for styles.css, which
+			// shows the twin in the page's language (US-20).
+			if d.attrs["lang"] != lang || d.attrs["data-lang"] != lang {
+				t.Errorf("#%s lang = %q, data-lang = %q, want %s", d.attrs["id"], d.attrs["lang"], d.attrs["data-lang"], lang)
+			}
+			// Last on the screen (its twins after it), so the result's
+			// details (US-06–US-08) go above it and never push it off the
+			// screen's end.
+			if at := len(screen.children) - len(disclaimerLanguages) + i; at < 0 || screen.children[at] != d {
+				t.Errorf("#%s is not among the last elements of #%s", d.attrs["id"], screenID)
+			}
+			texts[lang] = append(texts[lang], d.allText())
 		}
-		if !direct {
-			t.Errorf("#%s is not a direct child of #%s", d.attrs["id"], screenID)
-		}
-		if _, hidden := d.attr("hidden"); hidden {
-			t.Errorf("#%s is hidden", d.attrs["id"])
-		}
-		if c := d.attrs["class"]; c != "disclaimer" {
-			t.Errorf("#%s class = %q, want disclaimer", d.attrs["id"], c)
-		}
-		if role := d.attrs["role"]; role != "note" {
-			t.Errorf("#%s role = %q, want note", d.attrs["id"], role)
-		}
-		// Last on the screen, so the result's details (US-06–US-08) go
-		// above it and never push it off the screen's end.
-		if last := screen.children[len(screen.children)-1]; last != d {
-			t.Errorf("#%s is not the last element of #%s", d.attrs["id"], screenID)
-		}
-		texts = append(texts, d.allText())
 	}
-	if texts[0] != texts[1] {
-		t.Errorf("the disclaimers differ:\nstart:  %q\nresult: %q", texts[0], texts[1])
+	for lang, ts := range texts {
+		if ts[0] != ts[1] {
+			t.Errorf("the %s disclaimers differ:\nstart:  %q\nresult: %q", lang, ts[0], ts[1])
+		}
 	}
-	if n := len(page.find(func(n *node) bool { return n.attrs["class"] == "disclaimer" })); n != 2 {
-		t.Errorf("%d disclaimers on the page, want 2 (start and result)", n)
+	want := 2 * len(disclaimerLanguages)
+	if n := len(page.find(func(n *node) bool { return n.attrs["class"] == "disclaimer" })); n != want {
+		t.Errorf("%d disclaimers on the page, want %d (start and result, in each language)", n, want)
 	}
 
 	// main.js shows the start screen on load and the result screen when the
@@ -144,8 +172,8 @@ func TestUS09_TextSaysItDoesNotReplaceADoctor(t *testing.T) {
 // (TTL); no IP addresses or user identifiers in stored data.
 //
 // Pinned elsewhere too, and kept in step with this promise:
-//   - session.Session has only Answers, ExpiresAt, ID, ScoringVersion and
-//     Version (TestUS01_StartCreatesAnAnonymousSession);
+//   - session.Session has only Answers, ExpiresAt, ID, Language (US-20),
+//     ScoringVersion and Version (TestUS01_StartCreatesAnAnonymousSession);
 //   - the DynamoDB item has exactly those attributes
 //     (internal/session/dynamo TestItemLayout), with TTL on expiresAt
 //     (cmd/api TestTemplateTableMatchesStore);

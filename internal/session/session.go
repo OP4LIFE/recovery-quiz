@@ -53,6 +53,10 @@ type Session struct {
 	// ScoringVersion is quiz.ScoringVersion when the session was created; its
 	// result is always computed with it (US-13).
 	ScoringVersion string
+	// Language is the language chosen at the start (US-20), kept for the
+	// whole session: every question and result is shown in it. Empty in
+	// sessions stored before US-20, which are quiz.DefaultLanguage.
+	Language quiz.Language
 	// Version counts writes, for optimistic locking (US-12). It is 1 when the
 	// session is created.
 	Version int64
@@ -81,7 +85,7 @@ type Store interface {
 	// version+1, only if the stored Version is version. Otherwise, also when
 	// there is no session id, it returns ErrConflict and changes nothing (in
 	// particular, it never creates a session). Nothing else is changed:
-	// ScoringVersion and ExpiresAt stay as created.
+	// ScoringVersion, Language and ExpiresAt stay as created.
 	//
 	// It is a compare-and-set, atomic in storage (a DynamoDB conditional
 	// write), so of concurrent updates from the same version exactly one

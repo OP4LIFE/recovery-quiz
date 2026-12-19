@@ -161,9 +161,12 @@ func TestUS10_BankAndRulesStayOnServer(t *testing.T) {
 		// The frontend and any config must get questions from the API, never
 		// from their own copy. Docs are allowed to quote questions.
 		root := moduleRoot(t)
-		texts := make([]string, 0, DefaultBank().Len())
+		// In every language (US-20): a translation is a copy too.
+		var texts []string
 		for _, q := range DefaultBank().Questions() {
-			texts = append(texts, q.Text)
+			for _, l := range Languages {
+				texts = append(texts, q.TextIn(l))
+			}
 		}
 		skipDirs := map[string]bool{".git": true, "docs": true, "node_modules": true, ".aws-sam": true}
 		sourceExt := map[string]bool{

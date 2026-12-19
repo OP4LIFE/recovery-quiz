@@ -24,6 +24,8 @@ func TestUS12_FrontendDisablesButtonsWhileInFlight(t *testing.T) {
 		"resumeRetry.disabled = state.busy;",
 		"backButton.disabled = state.busy;",
 		"changeButton.disabled = state.busy;",
+		// US-20: the language switch on the start screen.
+		"for (const b of languageButtons) {",
 		"b.disabled = state.busy;",
 		// The tapped option shows that it is being sent.
 		`b.classList.toggle("sending", state.answering === b.value);`,
@@ -38,7 +40,8 @@ func TestUS12_FrontendDisablesButtonsWhileInFlight(t *testing.T) {
 	// Every button on the page is one of those: a new button must be
 	// disabled while busy too, and added here.
 	page := parsePage(t, "index.html")
-	known := map[string]bool{"start-button": true, "resume-retry": true, "back-button": true, "change-button": true}
+	known := map[string]bool{"start-button": true, "resume-retry": true, "back-button": true, "change-button": true,
+		"language-en": true, "language-sl": true}
 	for _, b := range page.byTag("button") {
 		if !known[b.attrs["id"]] {
 			t.Errorf("index.html has a button #%s that this test does not know is disabled while busy", b.attrs["id"])

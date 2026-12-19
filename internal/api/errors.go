@@ -21,6 +21,7 @@ import (
 const (
 	CodeInvalidRequest     = "invalid_request"
 	CodeInvalidOption      = "invalid_option"
+	CodeUnknownLanguage    = "unknown_language"
 	CodeNotCurrentQuestion = "not_current_question"
 	CodeAnswerConflict     = "answer_conflict"
 	CodeNotAnswered        = "not_answered"
@@ -81,6 +82,10 @@ type rejection struct {
 var rejections = []rejection{
 	{quiz.ErrInvalidOption, http.StatusBadRequest, CodeInvalidOption,
 		"That answer is not one of the options for this question."},
+	// A start in a language the quiz is not in (US-20). No session is
+	// created; the client starts again in one of quiz.Languages.
+	{quiz.ErrUnknownLanguage, http.StatusBadRequest, CodeUnknownLanguage,
+		"That language is not available. Choose English (en) or Slovenian (sl)."},
 	{quiz.ErrNotCurrentQuestion, http.StatusConflict, CodeNotCurrentQuestion,
 		"That question is not the current one. Reload to see where you are."},
 	// The question was already answered with something else (US-12): the

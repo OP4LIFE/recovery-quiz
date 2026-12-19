@@ -12,36 +12,52 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- US-20: the page is in English or Slovenian. main.js sets <html lang>
+       and the text of every [data-i18n] element (web/i18n.js); the text
+       here is the English one, shown until the script runs. Elements with
+       data-lang are static twins, one per language, and styles.css shows
+       only the one in the page's language. -->
   <main>
     <!-- US-01: start right away, without an account. No form fields: nothing
          about the user is asked for, only quiz answers later. -->
     <section id="start-screen" aria-labelledby="start-title">
-      <h1 id="start-title">Recovery Quiz</h1>
+      <h1 id="start-title" data-i18n="title">Recovery Quiz</h1>
+      <!-- US-20: the language is chosen here and kept for the session. Each
+           choice is named in its own language. -->
+      <div id="language-switch" class="languages" role="group" aria-label="Language / Jezik">
+        <button id="language-en" class="language" type="button" data-language="en" lang="en" aria-pressed="true">English</button>
+        <button id="language-sl" class="language" type="button" data-language="sl" lang="sl" aria-pressed="false">Slovenščina</button>
+      </div>
       <!-- US-04: shown when a kept session is unknown or has expired. -->
       <p id="start-notice" class="notice" role="status" hidden></p>
-      <p class="intro">How well do you recover from training? Answer a few quick
+      <p class="intro" data-i18n="intro">How well do you recover from training? Answer a few quick
         questions about your sleep, training, wellbeing and stress, and get an
         overall score, a score for each area and 2–3 tips to recover better.</p>
       <ul class="facts">
-        <li id="time-estimate">Takes 2–3 minutes</li>
-        <li>No account, no sign-up</li>
-        <li>Anonymous: only your answers are kept, for 24 hours</li>
+        <li id="time-estimate" data-i18n="timeEstimate">Takes 2–3 minutes</li>
+        <li data-i18n="noAccount">No account, no sign-up</li>
+        <li data-i18n="anonymous">Anonymous: only your answers are kept, for 24 hours</li>
       </ul>
       <button id="start-button" class="primary" type="button">Start</button>
       <p id="start-error" class="error" role="alert" hidden></p>
-      <!-- US-09: the same disclaimer is on the result screen. -->
-      <p id="start-disclaimer" class="disclaimer" role="note"><strong>Not medical advice.</strong>
+      <!-- US-09: the same disclaimer is on the result screen, in English
+           and Slovenian (US-20); styles.css shows the page's language. -->
+      <p id="start-disclaimer" class="disclaimer" role="note" lang="en" data-lang="en"><strong>Not medical advice.</strong>
         This quiz gives general tips on training and recovery habits. It does
         not replace a doctor's advice. If you have pain, an injury or a health
         concern, see a doctor.</p>
+      <p id="start-disclaimer-sl" class="disclaimer" role="note" lang="sl" data-lang="sl"><strong>To ni zdravniški nasvet.</strong>
+        Kviz daje splošne nasvete o navadah pri treningu in regeneraciji. Ne
+        nadomešča nasveta zdravnika. Če imate bolečine, poškodbo ali
+        zdravstvene težave, obiščite zdravnika.</p>
     </section>
 
     <!-- US-04: on load, a kept session is loaded from the server; if that
          fails for any reason but an expired session, the user can retry. -->
     <section id="resume-screen" aria-labelledby="resume-text" hidden>
-      <p id="resume-text" class="status" role="status">Loading your quiz…</p>
+      <p id="resume-text" class="status" role="status" data-i18n="loading">Loading your quiz…</p>
       <p id="resume-error" class="error" role="alert" hidden></p>
-      <button id="resume-retry" class="primary" type="button" hidden>Try again</button>
+      <button id="resume-retry" class="primary" type="button" data-i18n="retry" hidden>Try again</button>
     </section>
 
     <!-- One question per screen (US-02): progress, the question and one
@@ -56,7 +72,7 @@
       <p id="question-error" class="error" role="alert" hidden></p>
       <!-- US-18: back to the question before, with the answer given marked;
            not shown on the first question. -->
-      <button id="back-button" class="secondary" type="button" hidden>Back</button>
+      <button id="back-button" class="secondary" type="button" data-i18n="back" hidden>Back</button>
     </section>
 
     <!-- The finished quiz. US-04 brings a finished session back here: the
@@ -64,21 +80,26 @@
          suggestions with the answers behind them (US-08), all as the server
          sent them, above the disclaimer (US-09), which stays last. -->
     <section id="result-screen" aria-labelledby="result-title" hidden>
-      <h2 id="result-title">Your recovery score</h2>
+      <h2 id="result-title" data-i18n="resultTitle">Your recovery score</h2>
       <p class="score"><span id="result-total"></span><span class="out-of"> / 100</span></p>
       <p id="result-label" class="label"></p>
-      <h3 id="areas-title">By area</h3>
+      <h3 id="areas-title" data-i18n="areasTitle">By area</h3>
       <ul id="result-areas" class="areas" aria-labelledby="areas-title"></ul>
-      <h3 id="suggestions-title">What to work on</h3>
+      <h3 id="suggestions-title" data-i18n="suggestionsTitle">What to work on</h3>
       <ol id="result-suggestions" class="suggestions" aria-labelledby="suggestions-title"></ol>
       <!-- US-18: back to the last question, to change answers. -->
-      <button id="change-button" class="secondary" type="button" hidden>Change answers</button>
+      <button id="change-button" class="secondary" type="button" data-i18n="change" hidden>Change answers</button>
       <p id="result-error" class="error" role="alert" hidden></p>
-      <!-- US-09: the same disclaimer as on the start screen. -->
-      <p id="result-disclaimer" class="disclaimer" role="note"><strong>Not medical advice.</strong>
+      <!-- US-09: the same disclaimer as on the start screen, in both
+           languages (US-20). -->
+      <p id="result-disclaimer" class="disclaimer" role="note" lang="en" data-lang="en"><strong>Not medical advice.</strong>
         This quiz gives general tips on training and recovery habits. It does
         not replace a doctor's advice. If you have pain, an injury or a health
         concern, see a doctor.</p>
+      <p id="result-disclaimer-sl" class="disclaimer" role="note" lang="sl" data-lang="sl"><strong>To ni zdravniški nasvet.</strong>
+        Kviz daje splošne nasvete o navadah pri treningu in regeneraciji. Ne
+        nadomešča nasveta zdravnika. Če imate bolečine, poškodbo ali
+        zdravstvene težave, obiščite zdravnika.</p>
     </section>
   </main>
   <noscript><p class="error">The quiz needs JavaScript to run.</p></noscript>

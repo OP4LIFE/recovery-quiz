@@ -138,9 +138,10 @@ func TestUS01_StartCreatesAnAnonymousSession(t *testing.T) {
 	s := newSite(t)
 
 	// The page and the API are on one origin, so the page's relative
-	// "/sessions" reaches the API.
-	if !strings.Contains(readWeb(t, "api.js"), `request("POST", "/sessions")`) {
-		t.Fatal(`api.js does not start a session with request("POST", "/sessions")`)
+	// "/sessions" reaches the API. Its only body is the language chosen on
+	// the start screen (US-20), nothing about the user.
+	if !strings.Contains(readWeb(t, "api.js"), `request("POST", "/sessions", language === undefined ? undefined : { language })`) {
+		t.Fatal(`api.js does not start a session with request("POST", "/sessions", … { language })`)
 	}
 	res, body := s.do(t, http.MethodPost, "/sessions")
 	if res.StatusCode != http.StatusCreated {
@@ -171,7 +172,10 @@ func TestUS01_StartCreatesAnAnonymousSession(t *testing.T) {
 		fields = append(fields, typ.Field(i).Name)
 	}
 	sort.Strings(fields)
-	want := []string{"Answers", "ExpiresAt", "ID", "ScoringVersion", "Version"}
+	// Language (US-20) is the quiz's language the user chose on the start
+	// screen, one of two codes: a setting of the quiz, not something about
+	// the user, and never read from the browser's headers.
+	want := []string{"Answers", "ExpiresAt", "ID", "Language", "ScoringVersion", "Version"}
 	if !reflect.DeepEqual(fields, want) {
 		t.Errorf("session.Session fields = %v, want %v: sessions store nothing about the user", fields, want)
 	}

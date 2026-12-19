@@ -30,7 +30,7 @@ Browser (mobile) ──HTTPS──> CloudFront ──/*────────�
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/sessions` | Create an anonymous session → `201 { sessionId, done, question, progress }` (body ignored) |
+| `POST` | `/sessions` | Create an anonymous session → `201 { sessionId, language, done, question, progress }` · *since US-20* an optional body `{ language }` (`"en"` or `"sl"`; none is `"en"`), kept for the session: every later state and the result are in it |
 | `GET` | `/sessions/{id}` | Current state, used on refresh → `200 { sessionId, done, question, progress }`: the current question **or** `done: true` · `404 session_not_found` if unknown, malformed or expired |
 | `POST` | `/sessions/{id}/answers` | `{ questionId, value }` → `200 { sessionId, done, question, progress }`: the next question or `done: true` · idempotent per `questionId`: an answer already stored returns the response it got the first time, a different one is `409 answer_conflict` (US-12) |
 | `GET` | `/sessions/{id}/answers/{questionId}` | *Added in US-18.* An answered question again → `200 { sessionId, done, question, progress, back }` with `question.answer` the value given · `409 not_answered` otherwise |
@@ -46,6 +46,7 @@ Every error body is `{"error":{"code","message"}}`; the frontend picks its text 
 |---|---|---|
 | `400` | `invalid_request` | The body is not exactly `{questionId, value}` with two non-empty strings, or is over 1 KiB |
 | `400` | `invalid_option` | `value` is not an option of the current question |
+| `400` | `unknown_language` | `POST /sessions` names a language other than `en` or `sl` (US-20); no session is created |
 | `404` | `session_not_found` | The session ID is unknown, malformed or expired (US-04); the frontend drops the kept ID and shows the start screen with a short notice |
 | `404` | `not_found` | No such route or method |
 | `409` | `not_current_question` | `questionId` is not the current question and was not answered (skipping ahead, unknown, or not on this path) |

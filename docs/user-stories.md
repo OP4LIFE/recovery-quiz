@@ -27,10 +27,10 @@
 | US-17 | Reviewer | A working demo, with no secrets in the repo | Done | MVP |
 | US-18 | Quiz | Go back and change an earlier answer | Done | Later |
 | US-19 | Results | Share or save my result | Not started | Later |
-| US-20 | Quiz | Use the quiz in Slovenian or English | Not started | Later |
+| US-20 | Quiz | Use the quiz in Slovenian or English | Done | Later |
 | US-21 | System | Protect the API against abuse (rate limiting) | Done | Later |
 
-**Progress:** MVP 17 of 17 done · Later 2 of 4 started
+**Progress:** MVP 17 of 17 done · Later 3 of 4 started
 
 ---
 
@@ -41,7 +41,7 @@
 
 - [x] The landing page shows a short intro, the time estimate (2–3 min) and a **Start** button
 - [x] No login, email, name, age or any other personal data is asked for
-- [x] Clicking Start creates an anonymous session on the server: `POST /sessions` with no body, cookies or identifying headers; the session stores only answers, `scoringVersion`, a version and an expiry
+- [x] Clicking Start creates an anonymous session on the server: `POST /sessions` with no body, cookies or identifying headers; the session stores only answers, `scoringVersion`, a version and an expiry — *since US-20 the body may carry the quiz's language, `{"language":"sl"}`, and the session stores it: a setting chosen on the start screen, nothing about the user (no body is English)*
 
 *Ref: "Uporabnik brez registracije…", "naj ne zbira osebnih podatkov"*
 
@@ -96,10 +96,10 @@
 ### US-20 — Use the quiz in Slovenian or English · *Later*
 > As a **quiz taker**, I want the quiz in my language.
 
-- [ ] The language is chosen on the start screen and kept for the session; every question, answer, result and suggestion is shown in it
-- [ ] The same answers give the same scores and suggestion IDs in both languages (the language never changes a result)
-- [ ] Every text exists in both languages, question texts still only in Go; the disclaimer is shown in both
-- [ ] The API never reads `Accept-Language` or other client headers for it (US-09)
+- [x] The language is chosen on the start screen and kept for the session; every question, answer, result and suggestion is shown in it — *English / Slovenščina buttons on the start screen, opening in the browser's preferred language when the quiz is in it; `POST /sessions {"language":"sl"}` stores it in the session (`400 unknown_language` for any other code) and every state and the result come back in it; a reload follows the session's language, and nothing after the start can change it. Taken over every path in both languages through the API (`internal/api/us20_acceptance_test.go`), in Node and in a headless browser at 360 px (`internal/frontend/us20_acceptance_test.go`)*
+- [x] The same answers give the same scores and suggestion IDs in both languages (the language never changes a result) — *scores and suggestions are computed in English as before, then `Bank.LocalizeResult` swaps only the texts; checked over every golden answer set (`internal/quiz/us20_acceptance_test.go`) and every path over HTTP. v1's golden files are unchanged*
+- [x] Every text exists in both languages, question texts still only in Go; the disclaimer is shown in both — *every question, topic, option and suggestion has `…SL` next to its English text in `internal/quiz` (a test checks, with a Slovenian forbidden-word list); `TestUS10` scans every non-Go file for the question texts in both languages; the page's own texts are in `web/i18n.js` with every key in both; the disclaimer is static in `index.html` in both languages, and CSS shows the one in the page's language*
+- [x] The API never reads `Accept-Language` or other client headers for it (US-09) — *the language comes only from the start's body; a start with language headers, cookies or a query string is English, and no API, session or quiz code reads a header, cookie or the query*
 
 ---
 

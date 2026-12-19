@@ -31,6 +31,7 @@ func Run(t *testing.T, newStore func(t *testing.T) session.Store) {
 		{"NoSharedMemory", noSharedMemory},
 		{"ExpiredStillReturned", expiredStillReturned},
 		{"ConcurrentCreates", concurrentCreates},
+		{"LanguageKept", languageKept},
 		{"UpdateThenGet", updateThenGet},
 		{"UpdateStaleVersionChangesNothing", updateStale},
 		{"UpdateUnknownCreatesNothing", updateUnknown},
@@ -69,8 +70,8 @@ func same(a, b session.Session) bool {
 		a.Answers, b.Answers = nil, nil
 	}
 	return a.ExpiresAt.Equal(b.ExpiresAt) && reflect.DeepEqual(
-		session.Session{ID: a.ID, Answers: a.Answers, ScoringVersion: a.ScoringVersion, Version: a.Version},
-		session.Session{ID: b.ID, Answers: b.Answers, ScoringVersion: b.ScoringVersion, Version: b.Version},
+		session.Session{ID: a.ID, Answers: a.Answers, ScoringVersion: a.ScoringVersion, Language: a.Language, Version: a.Version},
+		session.Session{ID: b.ID, Answers: b.Answers, ScoringVersion: b.ScoringVersion, Language: b.Language, Version: b.Version},
 	)
 }
 
@@ -201,8 +202,31 @@ func mustCreate(t *testing.T, st session.Store, s session.Session) {
 	}
 }
 
+// The language chosen at the start (US-20) is stored as given, an empty one
+// (a session from before US-20) included, and no update changes it: the
+// session is shown in it to the end.
+func languageKept(t *testing.T, st session.Store) {
+	ctx := context.Background()
+	for _, lang := range append([]quiz.Language{""}, quiz.Languages...) {
+		s := sample(t)
+		s.Language = lang
+		mustCreate(t, st, s)
+		if got := mustGet(t, st, s.ID); !same(got, s) {
+			t.Fatalf("language %q: Get = %+v, want %+v", lang, got, s)
+		}
+		answers := []quiz.Answer{{QuestionID: "sleep_hours", Value: "7_8"}}
+		if err := st.Update(ctx, s.ID, s.Version, answers); err != nil {
+			t.Fatalf("language %q: Update: %v", lang, err)
+		}
+		s.Answers, s.Version = answers, s.Version+1
+		if got := mustGet(t, st, s.ID); !same(got, s) {
+			t.Errorf("language %q: after Update %+v, want %+v", lang, got, s)
+		}
+	}
+}
+
 // Update replaces the answers and bumps the version by one; the scoring
-// version and expiry stay as created.
+// version, language and expiry stay as created.
 func updateThenGet(t *testing.T, st session.Store) {
 	ctx := context.Background()
 	s := sample(t)
@@ -348,7 +372,7 @@ func concurrentSameAnswer(t *testing.T, st session.Store) {
 	for i := range n {
 		if errs[i] != nil {
 			t.Errorf("request %d: %v", i, errs[i])
-		} else if !reflect.DeepEqual(states[i], session.State{SessionID: s.ID, Step: want.Step()}) {
+		} else if !reflect.DeepEqual(states[i], session.State{SessionID: s.ID, Language: quiz.English, Step: want.Step()}) {
 			t.Errorf("request %d got %+v, want %+v", i, states[i], want.Step())
 		}
 	}

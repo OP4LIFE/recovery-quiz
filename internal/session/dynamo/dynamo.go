@@ -3,6 +3,8 @@
 //	sessionId       S  partition key, random UUID
 //	answers         L  of M {questionId S, value S}, in the order given
 //	scoringVersion  S  e.g. "v1"
+//	language        S  "en" or "sl" (US-20); missing in items written
+//	                   before US-20, which are English
 //	version         N  write counter; every answer is a conditional update on
 //	                   it (optimistic locking, US-12)
 //	expiresAt       N  Unix seconds; the table's TTL attribute
@@ -34,6 +36,7 @@ const (
 	attrQuestionID     = "questionId"
 	attrValue          = "value"
 	attrScoringVersion = "scoringVersion"
+	attrLanguage       = "language"
 	attrVersion        = "version"
 	attrExpiresAt      = "expiresAt"
 )
@@ -108,7 +111,7 @@ func (s *Store) Get(ctx context.Context, id string) (session.Session, error) {
 // answers and the version are set only if the item exists and is still at
 // version. attribute_exists keeps an update from creating an item (a
 // "phantom upsert") for a session that has expired and been deleted.
-// ScoringVersion and expiresAt are not touched.
+// ScoringVersion, language and expiresAt are not touched.
 func (s *Store) Update(ctx context.Context, id string, version int64, answers []quiz.Answer) error {
 	_, err := s.client.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:           aws.String(s.table),
@@ -157,13 +160,17 @@ func numberValue(n int64) *types.AttributeValueMemberN {
 }
 
 func toItem(s session.Session) map[string]types.AttributeValue {
-	return map[string]types.AttributeValue{
+	item := map[string]types.AttributeValue{
 		attrID:             &types.AttributeValueMemberS{Value: s.ID},
 		attrAnswers:        answersValue(s.Answers),
 		attrScoringVersion: &types.AttributeValueMemberS{Value: s.ScoringVersion},
 		attrVersion:        numberValue(s.Version),
 		attrExpiresAt:      numberValue(s.ExpiresAt.Unix()),
 	}
+	if s.Language != "" {
+		item[attrLanguage] = &types.AttributeValueMemberS{Value: string(s.Language)}
+	}
+	return item
 }
 
 // fromItem reads an item strictly: a missing or mistyped attribute is an
@@ -176,6 +183,16 @@ func fromItem(item map[string]types.AttributeValue) (session.Session, error) {
 	}
 	if s.ScoringVersion, err = str(item, attrScoringVersion); err != nil {
 		return session.Session{}, err
+	}
+	// The language is the one optional attribute: items written before
+	// US-20 have none. One that is there must be a string; whether it is a
+	// known language is session.Service's to decide.
+	if _, ok := item[attrLanguage]; ok {
+		l, err := str(item, attrLanguage)
+		if err != nil {
+			return session.Session{}, err
+		}
+		s.Language = quiz.Language(l)
 	}
 	if s.Version, err = num(item, attrVersion); err != nil {
 		return session.Session{}, err

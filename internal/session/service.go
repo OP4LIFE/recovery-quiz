@@ -10,13 +10,15 @@ import (
 	"recoveryquiz/internal/quiz"
 )
 
-// State is what the client is told about a session: its ID and the step to
-// show now (the current question, or done). It is the body of
-// POST /sessions and GET /sessions/{id}:
+// State is what the client is told about a session: its ID, its language
+// (US-20) and the step to show now (the current question, or done), with
+// its texts in that language. It is the body of POST /sessions and
+// GET /sessions/{id}:
 //
-//	{"sessionId":"...","done":false,"question":{...},"progress":{"answered":0,"total":10}}
+//	{"sessionId":"...","language":"en","done":false,"question":{...},"progress":{"answered":0,"total":10}}
 type State struct {
-	SessionID string `json:"sessionId"`
+	SessionID string        `json:"sessionId"`
+	Language  quiz.Language `json:"language"`
 	quiz.Step
 }
 
@@ -38,8 +40,14 @@ func NewService(store Store, bank *quiz.Bank) *Service {
 	return &Service{Store: store, Bank: bank, Now: time.Now, NewID: NewID}
 }
 
-// Start creates a new, empty session and returns its first step.
-func (s *Service) Start(ctx context.Context) (State, error) {
+// Start creates a new, empty session in language lang and returns its first
+// step (US-20: the language is chosen once, here, and kept). lang must be
+// one of quiz.Languages; anything else is quiz.ErrUnknownLanguage and
+// nothing is stored.
+func (s *Service) Start(ctx context.Context, lang quiz.Language) (State, error) {
+	if _, err := quiz.ParseLanguage(string(lang)); err != nil {
+		return State{}, err
+	}
 	id, err := s.NewID()
 	if err != nil {
 		return State{}, err
@@ -50,6 +58,7 @@ func (s *Service) Start(ctx context.Context) (State, error) {
 	sess := Session{
 		ID:             id,
 		ScoringVersion: quiz.ScoringVersion,
+		Language:       lang,
 		Version:        1,
 		ExpiresAt:      s.Now().Add(TTL).Truncate(time.Second),
 	}
@@ -58,7 +67,29 @@ func (s *Service) Start(ctx context.Context) (State, error) {
 		// so it must not be matched as a client error further up.
 		return State{}, fmt.Errorf("creating session: %v", err)
 	}
-	return State{SessionID: id, Step: quiz.NewRun(s.Bank).Step()}, nil
+	return s.state(sess, quiz.NewRun(s.Bank).Step()), nil
+}
+
+// language is the language of sess: the one it stored, or
+// quiz.DefaultLanguage for a session from before US-20. A stored code this
+// build does not know is an internal error, like answers the bank refuses,
+// never quiz.ErrUnknownLanguage: the client did nothing wrong.
+func language(sess Session) (quiz.Language, error) {
+	if sess.Language == "" {
+		return quiz.DefaultLanguage, nil
+	}
+	l, err := quiz.ParseLanguage(string(sess.Language))
+	if err != nil {
+		return "", fmt.Errorf("session %s has an unusable language: %v", sess.ID, err)
+	}
+	return l, nil
+}
+
+// state is what the client is told: step in the session's language (Load
+// has checked that it is a known one).
+func (s *Service) state(sess Session, step quiz.Step) State {
+	l, _ := language(sess)
+	return State{SessionID: sess.ID, Language: l, Step: s.Bank.LocalizeStep(step, l)}
 }
 
 // Load returns the live session with id and its run, rebuilt from the stored
@@ -84,6 +115,9 @@ func (s *Service) Load(ctx context.Context, id string) (Session, *quiz.Run, erro
 	}
 	if sess.Expired(s.Now()) {
 		return Session{}, nil, ErrNotFound
+	}
+	if _, err := language(sess); err != nil {
+		return Session{}, nil, err
 	}
 	run, err := quiz.ResumeRun(s.Bank, sess.Answers)
 	if err != nil {
@@ -125,7 +159,7 @@ func (s *Service) Answer(ctx context.Context, id, questionID, value string) (Sta
 			return State{}, err
 		}
 		if repeat {
-			return State{SessionID: id, Step: step}, nil
+			return s.state(sess, step), nil
 		}
 		if err := run.Submit(questionID, value); err != nil {
 			return State{}, err
@@ -137,7 +171,7 @@ func (s *Service) Answer(ctx context.Context, id, questionID, value string) (Sta
 		if err != nil {
 			return State{}, fmt.Errorf("saving answer: %v", err)
 		}
-		return State{SessionID: id, Step: run.Step()}, nil
+		return s.state(sess, run.Step()), nil
 	}
 	return State{}, fmt.Errorf("saving answer: %d conflicting writes in a row", writeAttempts)
 }
@@ -146,7 +180,7 @@ func (s *Service) Answer(ctx context.Context, id, questionID, value string) (Sta
 // id again, with the user's answer (US-18): what a Back button shows. It
 // stores nothing; quiz.ErrNotAnswered if the question has no answer.
 func (s *Service) Review(ctx context.Context, id, questionID string) (State, error) {
-	_, run, err := s.Load(ctx, id)
+	sess, run, err := s.Load(ctx, id)
 	if err != nil {
 		return State{}, err
 	}
@@ -154,7 +188,7 @@ func (s *Service) Review(ctx context.Context, id, questionID string) (State, err
 	if err != nil {
 		return State{}, err
 	}
-	return State{SessionID: id, Step: step}, nil
+	return s.state(sess, step), nil
 }
 
 // Change replaces the answer to questionID in session id with value (US-18)
@@ -187,7 +221,7 @@ func (s *Service) Change(ctx context.Context, id, questionID, value string) (Sta
 			return State{}, fmt.Errorf("step after a change: %v", err)
 		}
 		if slices.Equal(before, run.Answers()) {
-			return State{SessionID: id, Step: step}, nil
+			return s.state(sess, step), nil
 		}
 		err = s.Store.Update(ctx, id, sess.Version, run.Answers())
 		if errors.Is(err, ErrConflict) {
@@ -196,22 +230,28 @@ func (s *Service) Change(ctx context.Context, id, questionID, value string) (Sta
 		if err != nil {
 			return State{}, fmt.Errorf("saving changed answer: %v", err)
 		}
-		return State{SessionID: id, Step: step}, nil
+		return s.state(sess, step), nil
 	}
 	return State{}, fmt.Errorf("saving changed answer: %d conflicting writes in a row", writeAttempts)
 }
 
 // Result returns the result of finished session id, computed from its stored
 // answers with the scoring version stored in it, never the current one
-// (US-13). It is quiz.ErrNotFinished while questions remain, and
-// quiz.ErrUnsupportedScoringVersion if this build no longer computes the
-// session's version.
+// (US-13), and its texts in the session's language (US-20), which never
+// changes a score or a suggestion. It is quiz.ErrNotFinished while
+// questions remain, and quiz.ErrUnsupportedScoringVersion if this build no
+// longer computes the session's version.
 func (s *Service) Result(ctx context.Context, id string) (quiz.Result, error) {
 	sess, run, err := s.Load(ctx, id)
 	if err != nil {
 		return quiz.Result{}, err
 	}
-	return run.Result(sess.ScoringVersion)
+	res, err := run.Result(sess.ScoringVersion)
+	if err != nil {
+		return quiz.Result{}, err
+	}
+	l, _ := language(sess)
+	return s.Bank.LocalizeResult(res, l), nil
 }
 
 // State returns the step a returning client should show for session id: the
@@ -221,5 +261,5 @@ func (s *Service) State(ctx context.Context, id string) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	return State{SessionID: sess.ID, Step: run.Step()}, nil
+	return s.state(sess, run.Step()), nil
 }

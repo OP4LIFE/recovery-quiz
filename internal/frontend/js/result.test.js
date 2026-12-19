@@ -3,6 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { LANGUAGES } from "../../../web/i18n.js";
 import { AREA_NAMES, LABELS, resultView } from "../../../web/result.js";
 
 const sample = {
@@ -64,7 +65,24 @@ test("resultView shows unknown codes as they are and keeps bars inside 0–100",
   assert.deepEqual(v.suggestions, []);
 });
 
-test("every label and area has a name", () => {
-  assert.deepEqual(Object.keys(LABELS), ["needs_attention", "fair", "good"]);
-  assert.deepEqual(Object.keys(AREA_NAMES), ["sleep", "training", "wellbeing", "stress"]);
+test("every label and area has a name in every language", () => {
+  assert.deepEqual(Object.keys(LABELS), LANGUAGES);
+  assert.deepEqual(Object.keys(AREA_NAMES), LANGUAGES);
+  for (const language of LANGUAGES) {
+    assert.deepEqual(Object.keys(LABELS[language]), ["needs_attention", "fair", "good"], language);
+    assert.deepEqual(Object.keys(AREA_NAMES[language]), ["sleep", "training", "wellbeing", "stress"], language);
+    for (const name of [...Object.values(LABELS[language]), ...Object.values(AREA_NAMES[language])]) {
+      assert.ok(name.trim() !== "", language);
+    }
+  }
+});
+
+test("resultView names labels and areas in the session's language, and changes nothing else", () => {
+  const en = resultView(sample, "en");
+  const sl = resultView(sample, "sl");
+  assert.equal(sl.label, "Zadovoljivo");
+  assert.deepEqual(sl.areas.map((a) => a.name), ["Spanje", "Trening", "Počutje", "Stres"]);
+  assert.deepEqual({ ...sl, label: "", areas: sl.areas.map(({ area, score }) => ({ area, score })) }, { ...en, label: "", areas: en.areas.map(({ area, score }) => ({ area, score })) });
+  // An unknown language is English.
+  assert.deepEqual(resultView(sample, "xx"), en);
 });

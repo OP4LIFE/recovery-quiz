@@ -88,7 +88,7 @@ func TestUS05_ResponsiveLayoutUsableAt360px(t *testing.T) {
 
 	t.Run("in a browser 360 px wide", func(t *testing.T) {
 		walks := layoutWalks(t)
-		seen := map[string]bool{}
+		seen := map[string]bool{} // language + question text
 		for _, w := range walks {
 			for _, s := range w.Screens {
 				if s.Viewport != phoneWidth {
@@ -100,7 +100,7 @@ func TestUS05_ResponsiveLayoutUsableAt360px(t *testing.T) {
 					}
 				}
 				if s.Question != "" {
-					seen[s.Question] = true
+					seen[w.Lang+":"+s.Question] = true
 				}
 			}
 		}
@@ -108,9 +108,11 @@ func TestUS05_ResponsiveLayoutUsableAt360px(t *testing.T) {
 		// a new question or follow-up is measured too. If one is missing,
 		// add a pick to testdata/us05_layout.js and layoutWalks that
 		// reaches it.
-		for _, q := range quiz.DefaultBank().Questions() {
-			if !seen[q.Text] {
-				t.Errorf("question %s was never shown in the layout walks", q.ID)
+		for _, l := range layoutLanguages {
+			for _, q := range quiz.DefaultBank().Questions() {
+				if !seen[string(l)+":"+q.TextIn(l)] {
+					t.Errorf("question %s was never shown in the %s layout walks", q.ID, l)
+				}
 			}
 		}
 	})
@@ -260,7 +262,11 @@ func TestUS05_SimpleReadableDesign(t *testing.T) {
 
 // layoutWalk is what testdata/us05_layout.js measured in one run.
 type layoutWalk struct {
-	Pick    string         `json:"pick"`
+	// Pick names the walk: which option it taps, and the language if it is
+	// not English ("first", "last/sl").
+	Pick string `json:"pick"`
+	// Lang is the language the walk took the quiz in (US-20).
+	Lang    string         `json:"lang"`
 	Error   string         `json:"error"`
 	Screens []layoutScreen `json:"screens"`
 }
@@ -283,6 +289,11 @@ type layoutScreen struct {
 	BackButton *layoutBox `json:"backButton"`
 	// Result is the result screen's details, on the result screen only.
 	Result *layoutResult `json:"result"`
+	// Language is the page's <html lang>, Title its document title, and
+	// Notes the languages of the medical notes shown (US-09, US-20).
+	Language string   `json:"language"`
+	Title    string   `json:"title"`
+	Notes    []string `json:"notes"`
 }
 
 // layoutResult is what the result screen shows below the total.
@@ -320,6 +331,11 @@ type layoutText struct {
 // every question of the bank (TestUS05_ResponsiveLayoutUsableAt360px).
 var layoutPicks = []string{"first", "last", "middle"}
 
+// layoutLanguages are the languages every pick is walked in (US-20): all
+// of quiz.Languages, so the longer Slovenian words are measured at 360 px
+// too.
+var layoutLanguages = []quiz.Language{quiz.English, quiz.Slovenian}
+
 var (
 	layoutMu    sync.Mutex
 	layoutCache []layoutWalk
@@ -339,20 +355,28 @@ func layoutWalks(t *testing.T) []layoutWalk {
 	const script = "/__test/us05_layout.js"
 	s := newSiteWith(t, withScript(script, filepath.Join("testdata", "us05_layout.js")))
 	var walks []layoutWalk
-	for _, pick := range layoutPicks {
-		url := s.URL + framePath + "?width=" + strconv.Itoa(phoneWidth) + "&height=740&pick=" + pick
-		raw := browse(t, browser, url, "frame-report")
-		var w layoutWalk
-		if err := json.Unmarshal([]byte(raw), &w); err != nil {
-			t.Fatalf("pick %s: bad report: %v\n%s", pick, err, raw)
+	for _, lang := range layoutLanguages {
+		for _, pick := range layoutPicks {
+			url := s.URL + framePath + "?width=" + strconv.Itoa(phoneWidth) + "&height=740&pick=" + pick
+			name := pick
+			if lang != quiz.English {
+				url += "&lang=" + string(lang)
+				name += "/" + string(lang)
+			}
+			raw := browse(t, browser, url, "frame-report")
+			var w layoutWalk
+			if err := json.Unmarshal([]byte(raw), &w); err != nil {
+				t.Fatalf("pick %s: bad report: %v\n%s", name, err, raw)
+			}
+			if w.Error != "" {
+				t.Fatalf("pick %s: the walk failed in the browser: %s", name, w.Error)
+			}
+			if n := len(w.Screens); n < 2+quiz.MinQuestions {
+				t.Fatalf("pick %s: %d screens measured, want start, at least %d questions and the result", name, n, quiz.MinQuestions)
+			}
+			w.Pick, w.Lang = name, string(lang)
+			walks = append(walks, w)
 		}
-		if w.Error != "" {
-			t.Fatalf("pick %s: the walk failed in the browser: %s", pick, w.Error)
-		}
-		if n := len(w.Screens); n < 2+quiz.MinQuestions {
-			t.Fatalf("pick %s: %d screens measured, want start, at least %d questions and the result", pick, n, quiz.MinQuestions)
-		}
-		walks = append(walks, w)
 	}
 	layoutCache = walks
 	return walks

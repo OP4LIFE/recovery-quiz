@@ -138,7 +138,7 @@ flowchart LR
 
 ### A request, step by step
 
-1. **Start:** `POST /sessions` creates a session: a random UUID, an empty answer list, the scoring version (`v1`), a version number for locking and an expiry 24 hours ahead. The response is the first question. The browser keeps only the session ID, in `localStorage`.
+1. **Start:** `POST /sessions` creates a session: a random UUID, an empty answer list, the scoring version (`v1`), the language chosen on the start screen (`en` or `sl`), a version number for locking and an expiry 24 hours ahead. The response is the first question, in that language. The browser keeps only the session ID, in `localStorage`.
 2. **Answer:** `POST /sessions/{id}/answers` with `{questionId, value}`. The Lambda reads the session, replays its answers through the quiz rules to find the current question, checks the answer, and stores the new answer list with a conditional `UpdateItem` on the version it read. The response is the next question, which may be a follow-up that only some answers unlock.
 3. **Refresh:** on load the page sends `GET /sessions/{id}` with the kept ID and continues at the server's current question, or shows the result.
 4. **Back and change:** every step names the answered question before it (`back`). `GET /sessions/{id}/answers/{questionId}` shows it again with the answer given; `PUT` on the same path with `{value}` changes it. The branching is decided again: answers to follow-ups that no longer apply are dropped, a follow-up that now applies is asked next, and a finished quiz is unfinished until it is answered. The write is the same conditional `UpdateItem`, and changing an answer to the value it has stores nothing. A different value through `POST /answers` is still `409 answer_conflict`: changing is always its own request.
@@ -166,14 +166,14 @@ flowchart LR
 
 | Method | Path | Returns |
 |---|---|---|
-| `POST` | `/sessions` | `201` a new session and its first question |
+| `POST` | `/sessions` | `201` a new session and its first question; optional body `{"language":"sl"}` (`en` without one) |
 | `GET` | `/sessions/{id}` | `200` the current question, or `done: true` |
 | `POST` | `/sessions/{id}/answers` | `200` the next question, or `done: true` |
 | `GET` | `/sessions/{id}/answers/{questionId}` | `200` an answered question again, with `answer` set to the value given (Back) |
 | `PUT` | `/sessions/{id}/answers/{questionId}` | `200` with `{value}`: changes that answer; the step after it (the next answered question, the next question, or `done: true`) |
 | `GET` | `/sessions/{id}/result` | `200` total, label, area scores, suggestions with their reasons, scoring version |
 
-Every response is JSON with `Cache-Control: no-store`. Errors are `{"error":{"code","message"}}` with a stable `code` (e.g. `invalid_option`, `answer_conflict`, `session_not_found`) and a fixed message that never echoes the input. The full table of codes and bodies is in [docs/mvp-plan.md](docs/mvp-plan.md#api-draft). In AWS, a request that did not come through CloudFront gets `403` `forbidden`, and one over a throttle gets API Gateway's `429`.
+Every state carries the session's `language`, and every question, option label, suggestion and reason comes in it; scores, labels (`good`, …), area codes and suggestion IDs are the same in every language. Every response is JSON with `Cache-Control: no-store`. Errors are `{"error":{"code","message"}}` with a stable `code` (e.g. `invalid_option`, `answer_conflict`, `session_not_found`) and a fixed message that never echoes the input. The full table of codes and bodies is in [docs/mvp-plan.md](docs/mvp-plan.md#api-draft). In AWS, a request that did not come through CloudFront gets `403` `forbidden`, and one over a throttle gets API Gateway's `429`.
 
 ## Key decisions
 
@@ -191,9 +191,13 @@ The question bank, the branching, answer validation and scoring live only in Go.
 
 PostgreSQL (RDS or Aurora) would have needed a VPC, connection management (RDS Proxy) and a cleanup job, for one table with one key. S3 has no per-object expiry finer than a day and would rewrite a whole object for each answer.
 
+### Two languages, one result
+
+The quiz is in English and Slovenian (the brief is Slovenian). The language is chosen on the start screen and sent once, in `POST /sessions`; it is stored with the session, so a reload stays in it. It is never taken from `Accept-Language`: the API reads no client headers (US-09), and an explicit choice can be tested. The Slovenian texts sit next to the English ones in `internal/quiz/content.go`, and are still only in Go. Scores and suggestions are computed exactly as before, then only their texts are swapped, so the language can never change a result, and v1's golden files did not change. The page's own texts are in `web/i18n.js`; the medical disclaimer stays static in `index.html`, once per language, and CSS shows the one in the page's language.
+
 ### Derived state is never stored
 
-A session stores only its answers in order, the scoring version, the lock version and the expiry. The current question, whether the quiz is finished and the result are recomputed from the answers on every request, so they can never disagree with them.
+A session stores only its answers in order, the scoring version, its language, the lock version and the expiry. The current question, whether the quiz is finished and the result are recomputed from the answers on every request, so they can never disagree with them.
 
 ### Repeatable results
 
@@ -236,7 +240,7 @@ This quiz deliberately collects no personal data: anonymous answers, deleted aft
 
 ## Unfinished parts
 
-- **Later stories, out of the MVP:** sharing or saving a result (US-19), and Slovenian and English (US-20; the API already sends codes, not texts, for labels and suggestion IDs).
+- **Later story, out of the MVP:** sharing or saving a result (US-19).
 - **The per-client rate limit is built but not deployed:** `waf.yaml` is ready, but the live demo runs without it to keep its idle cost near zero.
 - **Not planned for the MVP:** a CI/CD pipeline (tests and `scripts/deploy.sh` run by hand), a custom domain, alarms and dashboards.
 

@@ -20,8 +20,12 @@ func TestUS07_ShownVisuallyAsBars(t *testing.T) {
 	}
 
 	// In a browser, 360 px wide: four named bars, as long as their scores.
-	names := []string{"Sleep", "Training", "Wellbeing", "Stress"}
+	areaNames := map[string][]string{
+		"en": {"Sleep", "Training", "Wellbeing", "Stress"},
+		"sl": {"Spanje", "Trening", "Počutje", "Stres"}, // US-20
+	}
 	for _, w := range layoutWalks(t) {
+		names := areaNames[w.Lang]
 		r := resultScreen(t, w)
 		if len(r.Areas) != len(names) {
 			t.Fatalf("pick %s: %d areas shown, want %d", w.Pick, len(r.Areas), len(names))

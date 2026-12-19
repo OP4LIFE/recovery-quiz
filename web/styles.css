@@ -53,6 +53,13 @@ section {
   display: none !important;
 }
 
+/* US-20: static texts that exist once per language (data-lang) show only
+   in the page's language, which main.js sets on <html lang>. */
+html[lang="en"] [data-lang]:not([data-lang="en"]),
+html[lang="sl"] [data-lang]:not([data-lang="sl"]) {
+  display: none;
+}
+
 h1 {
   margin: 0 0 0.75rem;
   font-size: 1.75rem;
@@ -63,6 +70,39 @@ h2 {
   margin: 0 0 1rem;
   font-size: 1.25rem;
   line-height: 1.3;
+}
+
+/* US-20: the language switch on the start screen. */
+.languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+
+.language {
+  min-height: 3rem;
+  padding: 0 1rem;
+  border: 1px solid #d0d5dd;
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--text);
+}
+
+.language:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.language[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #eef4ff;
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 600;
+}
+
+.language:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .intro {

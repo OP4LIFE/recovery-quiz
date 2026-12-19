@@ -97,7 +97,7 @@ func newFixture(t *testing.T) *fixture {
 
 func TestStart(t *testing.T) {
 	f := newFixture(t)
-	got, err := f.svc.Start(context.Background())
+	got, err := f.svc.Start(context.Background(), quiz.English)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,6 +114,7 @@ func TestStart(t *testing.T) {
 	want := session.Session{
 		ID:             got.SessionID,
 		ScoringVersion: quiz.ScoringVersion,
+		Language:       quiz.English,
 		Version:        1,
 		ExpiresAt:      time.Date(2026, 12, 19, 10, 30, 15, 0, time.UTC),
 	}
@@ -122,7 +123,7 @@ func TestStart(t *testing.T) {
 	}
 
 	// Every start is a new session.
-	again, err := f.svc.Start(context.Background())
+	again, err := f.svc.Start(context.Background(), quiz.English)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,10 +136,10 @@ func TestStartFailures(t *testing.T) {
 	t.Run("ID collision", func(t *testing.T) {
 		f := newFixture(t)
 		f.svc.NewID = func() (string, error) { return "3f1c2b9a-7d4e-4a6b-9c8d-0e1f2a3b4c5d", nil }
-		if _, err := f.svc.Start(context.Background()); err != nil {
+		if _, err := f.svc.Start(context.Background(), quiz.English); err != nil {
 			t.Fatal(err)
 		}
-		_, err := f.svc.Start(context.Background())
+		_, err := f.svc.Start(context.Background(), quiz.English)
 		if err == nil {
 			t.Fatal("colliding Start succeeded")
 		}
@@ -150,14 +151,14 @@ func TestStartFailures(t *testing.T) {
 	t.Run("malformed ID", func(t *testing.T) {
 		f := newFixture(t)
 		f.svc.NewID = func() (string, error) { return "not-a-uuid", nil }
-		if _, err := f.svc.Start(context.Background()); err == nil || f.store.Len() != 0 {
+		if _, err := f.svc.Start(context.Background(), quiz.English); err == nil || f.store.Len() != 0 {
 			t.Errorf("Start with a malformed ID: err %v, %d stored", err, f.store.Len())
 		}
 	})
 	t.Run("random source fails", func(t *testing.T) {
 		f := newFixture(t)
 		f.svc.NewID = func() (string, error) { return "", errors.New("no entropy") }
-		if _, err := f.svc.Start(context.Background()); err == nil || f.store.Len() != 0 {
+		if _, err := f.svc.Start(context.Background(), quiz.English); err == nil || f.store.Len() != 0 {
 			t.Errorf("Start: err %v, %d stored", err, f.store.Len())
 		}
 	})
@@ -165,7 +166,7 @@ func TestStartFailures(t *testing.T) {
 
 func TestLoadExpiry(t *testing.T) {
 	f := newFixture(t)
-	st, err := f.svc.Start(context.Background())
+	st, err := f.svc.Start(context.Background(), quiz.English)
 	if err != nil {
 		t.Fatal(err)
 	}

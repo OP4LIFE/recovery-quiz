@@ -9,11 +9,17 @@
 // runs take different paths. Question texts are read from the page, never
 // written here.
 //
+// ?lang=sl takes the quiz in that language (US-20): the walk taps its
+// button on the start screen first. Every screen reports the page's
+// language and the languages of the medical notes it shows.
+//
 // From the result, it goes back (US-18): Change answers, then Back to the
 // first question, measuring each ("back n", n questions before it), then
 // taps the marked answers forward to the result again.
 
-const pick = new URLSearchParams(location.search).get("pick") || "first";
+const params = new URLSearchParams(location.search);
+const pick = params.get("pick") || "first";
+const lang = params.get("lang") || "";
 const $ = (id) => document.getElementById(id);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -62,6 +68,9 @@ function measure(name) {
     marked: $("question-screen").hidden ? "" : markedLabel(),
     backButton: shown($("back-button")) ? box($("back-button")) : null,
     result: $("result-screen").hidden ? null : measureResult(),
+    language: doc.lang,
+    title: document.title,
+    notes: [...document.querySelectorAll(".disclaimer")].filter(shown).map((e) => e.lang),
   };
 }
 
@@ -103,6 +112,10 @@ function choose(options) {
 async function walk() {
   const screens = [];
   await until("the start screen", () => !$("start-screen").hidden && !$("start-button").disabled);
+  if (lang) {
+    $(`language-${lang}`).click();
+    await until(`the start screen in ${lang}`, () => document.documentElement.lang === lang);
+  }
   screens.push(measure("start"));
 
   $("start-button").click();
@@ -149,11 +162,11 @@ async function walk() {
   }
   await until("the result again", () => $("result-total").textContent !== "" && !$("change-button").disabled);
   screens.push(measure("result again"));
-  return { pick, screens };
+  return { pick, lang, screens };
 }
 
 function report(data) {
   parent.postMessage(JSON.stringify(data), location.origin);
 }
 
-walk().then(report, (err) => report({ pick, error: String(err && err.stack ? err.stack : err) }));
+walk().then(report, (err) => report({ pick, lang, error: String(err && err.stack ? err.stack : err) }));

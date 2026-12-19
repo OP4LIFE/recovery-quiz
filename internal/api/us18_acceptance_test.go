@@ -84,7 +84,7 @@ func TestUS18_ChangeReevaluatesBranching(t *testing.T) {
 				t.Fatal(err)
 			}
 			wantStep, _ := want.After(a.QuestionID)
-			if got := state(t, w); !reflect.DeepEqual(got, session.State{SessionID: id, Step: wantStep}) {
+			if got := state(t, w); !reflect.DeepEqual(got, session.State{SessionID: id, Language: quiz.English, Step: wantStep}) {
 				t.Fatalf("%s: change %s got %+v, want %+v", where(answers), a.QuestionID, got, wantStep)
 			}
 			stored := s.stored(t, id)

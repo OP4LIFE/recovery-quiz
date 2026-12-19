@@ -13,7 +13,7 @@ import (
 // started creates a session in f and returns its ID and first question.
 func (f *fixture) started(t *testing.T) (string, quiz.Question) {
 	t.Helper()
-	st, err := f.svc.Start(context.Background())
+	st, err := f.svc.Start(context.Background(), quiz.English)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestAnswer(t *testing.T) {
 	if err := want.Submit(q.ID, first); err != nil {
 		t.Fatal(err)
 	}
-	wantState := session.State{SessionID: id, Step: want.Step()}
+	wantState := session.State{SessionID: id, Language: quiz.English, Step: want.Step()}
 
 	got, err := f.svc.Answer(ctx, id, q.ID, first)
 	if err != nil || !reflect.DeepEqual(got, wantState) {

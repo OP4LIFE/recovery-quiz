@@ -92,14 +92,17 @@ func TestHandlerStart(t *testing.T) {
 	if want := quiz.NewRun(quiz.DefaultBank()).Step(); !reflect.DeepEqual(st.Step, want) {
 		t.Errorf("step = %+v, want %+v", st.Step, want)
 	}
-	// A body is ignored: there is nothing to configure, and no personal data
-	// is accepted.
-	w = s.do(t, http.MethodPost, "/sessions", `{"name":"Ana","email":"a@example.com"}`)
-	if w.Code != http.StatusCreated {
-		t.Fatalf("with a body: status %d", w.Code)
+	if st.Language != quiz.English {
+		t.Errorf("language = %q, want en without a body", st.Language)
 	}
-	if strings.Contains(w.Body.String(), "Ana") || s.store.Len() != 2 {
-		t.Errorf("body leaked into the session: %s", w.Body)
+	// The language is the only thing a start may say (US-20): no personal
+	// data is accepted, and nothing is stored for a refused body.
+	w = s.do(t, http.MethodPost, "/sessions", `{"name":"Ana","email":"a@example.com"}`)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), CodeInvalidRequest) {
+		t.Fatalf("with personal data: %d %s, want 400 invalid_request", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), "Ana") || s.store.Len() != 1 {
+		t.Errorf("body leaked into a session: %s", w.Body)
 	}
 }
 
@@ -114,7 +117,7 @@ func TestHandlerStartJSONShape(t *testing.T) {
 	for k := range raw {
 		keys = append(keys, k)
 	}
-	if want := []string{"done", "progress", "question", "sessionId"}; !sameKeys(keys, want) {
+	if want := []string{"done", "language", "progress", "question", "sessionId"}; !sameKeys(keys, want) {
 		t.Errorf("keys %v, want %v", keys, want)
 	}
 }

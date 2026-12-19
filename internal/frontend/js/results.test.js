@@ -37,7 +37,7 @@ async function finished() {
 test("US-06 AC3: the screen shows the server's total and label, computing nothing", { skip }, async () => {
   for (const { shown, server } of await finished()) {
     assert.equal(shown.total, String(server.total));
-    assert.equal(shown.label, LABELS[server.label]);
+    assert.equal(shown.label, LABELS.en[server.label]);
   }
 });
 
@@ -45,11 +45,11 @@ test("US-07 AC2: each of the four areas is shown as a bar of its score", { skip 
   for (const { shown, server } of await finished()) {
     assert.deepEqual(
       shown.areas.map((a) => a.area),
-      Object.keys(AREA_NAMES),
+      Object.keys(AREA_NAMES.en),
       "sleep, training, wellbeing and stress, in that order",
     );
     shown.areas.forEach((a, i) => {
-      assert.equal(a.name, AREA_NAMES[a.area]);
+      assert.equal(a.name, AREA_NAMES.en[a.area]);
       assert.equal(a.score, server.areas[i].score, `${a.area}: the bar is the server's score`);
     });
   }

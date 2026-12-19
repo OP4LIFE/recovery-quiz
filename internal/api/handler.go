@@ -12,6 +12,7 @@ import (
 // Handler serves the quiz API:
 //
 //	POST /sessions                start an anonymous session → 201 State
+//	                              (optional body {"language":"sl"}, US-20)
 //	GET  /sessions/{id}           the session's current step  → 200 State
 //	POST /sessions/{id}/answers   answer the current question → 200 State (the next step)
 //	GET  /sessions/{id}/answers/{questionId}  an answered question again → 200 State (US-18)
@@ -31,6 +32,10 @@ import (
 // It drops answers to questions that no longer apply and returns the step
 // after the changed question. The same change twice gets the same response;
 // a question without an answer is 409 not_answered.
+//
+// A session is shown in the language chosen at its start (US-20): every
+// State and result after it is in that language. The language is only ever
+// taken from the start's body, never from a request header (US-09).
 //
 // Every response is JSON and marked Cache-Control: no-store, so a refresh
 // always asks the server for the current state (US-04). Any other path or
@@ -64,7 +69,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) startSession(w http.ResponseWriter, r *http.Request) {
-	st, err := h.svc.Start(r.Context())
+	body, err := io.ReadAll(io.LimitReader(r.Body, MaxAnswerBytes+1))
+	if err != nil {
+		h.fail(w, r, invalidRequest(err))
+		return
+	}
+	req, err := DecodeStart(body)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	st, err := h.svc.Start(r.Context(), req.Language)
 	if err != nil {
 		h.fail(w, r, err)
 		return

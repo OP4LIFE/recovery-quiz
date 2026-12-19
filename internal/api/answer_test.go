@@ -213,3 +213,40 @@ func TestDecodeChange(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeStart(t *testing.T) {
+	tests := []struct {
+		body string
+		want quiz.Language
+		code string // "" means accepted
+	}{
+		{"", quiz.English, ""},
+		{"{}", quiz.English, ""},
+		{" {} ", quiz.English, ""},
+		{`{"language":"en"}`, quiz.English, ""},
+		{`{"language":"sl"}`, quiz.Slovenian, ""},
+		{`{"language":"de"}`, "", CodeUnknownLanguage},
+		{`{"language":"Sl"}`, "", CodeUnknownLanguage},
+		{`{"language":""}`, "", CodeInvalidRequest},
+		{`{"language":null}`, "", CodeInvalidRequest},
+		{`{"language":["sl"]}`, "", CodeInvalidRequest},
+		{`{"Language":"sl"}`, "", CodeInvalidRequest},
+		{`{"language":"sl","email":"a@example.com"}`, "", CodeInvalidRequest},
+		{`{"language":"sl"}{}`, "", CodeInvalidRequest},
+		{`null`, "", CodeInvalidRequest},
+		{`"sl"`, "", CodeInvalidRequest},
+		{`{"language":"sl"` + strings.Repeat(" ", MaxAnswerBytes) + `}`, "", CodeInvalidRequest},
+	}
+	for _, tt := range tests {
+		got, err := DecodeStart([]byte(tt.body))
+		if tt.code == "" {
+			if err != nil || got.Language != tt.want {
+				t.Errorf("DecodeStart(%.40q) = %+v, %v; want %q", tt.body, got, err, tt.want)
+			}
+			continue
+		}
+		if e := ErrorFor(err); e == nil || e.Code != tt.code || e.Status != http.StatusBadRequest {
+			t.Errorf("DecodeStart(%.40q) = %+v, %v; want 400 %s", tt.body, got, err, tt.code)
+		}
+	}
+}

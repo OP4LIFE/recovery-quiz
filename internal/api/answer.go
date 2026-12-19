@@ -89,6 +89,44 @@ func stringField(fields map[string]json.RawMessage, key string) (string, error) 
 	return out, nil
 }
 
+// StartRequest is the body of POST /sessions (US-20): the language the
+// session is shown in. The body is optional: no body, or {}, is
+// quiz.DefaultLanguage. It is the only thing a start may say; the language
+// is never taken from a request header (US-09).
+type StartRequest struct {
+	Language quiz.Language `json:"language"`
+}
+
+// DecodeStart reads a start body. An empty body or {} is the default
+// language. Otherwise it is as strict as DecodeAnswer: one JSON object with
+// at most the key language, a non-empty string; anything else, personal
+// data included, is a 400 invalid_request *Error. A language that is not
+// one of quiz.Languages is quiz.ErrUnknownLanguage (400 unknown_language).
+func DecodeStart(body []byte) (StartRequest, error) {
+	if len(body) == 0 {
+		return StartRequest{Language: quiz.DefaultLanguage}, nil
+	}
+	fields, err := decodeObject(body)
+	if err != nil {
+		return StartRequest{}, err
+	}
+	if len(fields) == 0 {
+		return StartRequest{Language: quiz.DefaultLanguage}, nil
+	}
+	if len(fields) != 1 {
+		return StartRequest{}, invalidRequest(fmt.Errorf("body has %d keys, want at most [language]", len(fields)))
+	}
+	code, err := stringField(fields, "language")
+	if err != nil {
+		return StartRequest{}, err
+	}
+	l, err := quiz.ParseLanguage(code)
+	if err != nil {
+		return StartRequest{}, err
+	}
+	return StartRequest{Language: l}, nil
+}
+
 // ChangeRequest is the body of PUT /sessions/{id}/answers/{questionId}
 // (US-18): the new value. The question is in the path.
 type ChangeRequest struct {

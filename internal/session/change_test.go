@@ -47,7 +47,7 @@ func TestChange(t *testing.T) {
 	want, _ := quiz.ResumeRun(f.svc.Bank, answers)
 	_ = want.Change("training_sessions", "0")
 	wantStep, _ := want.After("training_sessions")
-	if !reflect.DeepEqual(got, session.State{SessionID: id, Step: wantStep}) {
+	if !reflect.DeepEqual(got, session.State{SessionID: id, Language: quiz.English, Step: wantStep}) {
 		t.Errorf("Change = %+v, want %+v", got, wantStep)
 	}
 	if s := f.stored(t, id); !reflect.DeepEqual(s.Answers, want.Answers()) || s.Version != 2 {
