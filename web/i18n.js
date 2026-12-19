@@ -39,6 +39,8 @@ export function isLanguage(code) {
 export const STRINGS = {
   en: {
     title: "Recovery Quiz",
+    languageEn: "English",
+    languageSl: "Slovene",
     intro:
       "How well do you recover from training? Answer a few quick questions about your sleep, training, wellbeing and stress, and get an overall score, a score for each area and 2–3 tips to recover better.",
     timeEstimate: "Takes 2–3 minutes",
@@ -71,6 +73,8 @@ export const STRINGS = {
   },
   sl: {
     title: "Kviz o regeneraciji",
+    languageEn: "Angleščina",
+    languageSl: "Slovenščina",
     intro:
       "Kako dobro se regenerirate po treningu? Odgovorite na nekaj hitrih vprašanj o spanju, treningu, počutju in stresu ter dobite skupno oceno, oceno za vsako področje in 2–3 nasvete za boljšo regeneracijo.",
     timeEstimate: "Traja 2–3 minute",

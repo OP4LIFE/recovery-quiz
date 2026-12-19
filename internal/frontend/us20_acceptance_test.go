@@ -35,11 +35,26 @@ func TestUS20_AC1_ChosenOnStartScreenAndKeptForTheSession(t *testing.T) {
 	if len(buttons) != len(quiz.Languages) {
 		t.Fatalf("%d language buttons, want one per language %v", len(buttons), quiz.Languages)
 	}
-	names := map[string]string{"en": "English", "sl": "Slovenščina"}
+	// Each button names its language in the page's language (data-i18n, so
+	// main.js swaps it with the rest of the page): "English" and "Slovene"
+	// on an English page, "Angleščina" and "Slovenščina" on a Slovenian
+	// one (i18n.js). index.html holds the English names. No button has a
+	// lang of its own: its text is in the page's language.
+	names := map[string]string{"en": "English", "sl": "Slovene"}
+	keys := map[string]string{"en": "languageEn", "sl": "languageSl"}
+	i18n := readWeb(t, "i18n.js")
+	for _, want := range []string{`languageEn: "Angleščina",`, `languageSl: "Slovenščina",`, `languageSl: "Slovene",`} {
+		if !strings.Contains(i18n, want) {
+			t.Errorf("i18n.js does not contain %q", want)
+		}
+	}
 	for i, l := range quiz.Languages {
 		b := buttons[i]
-		if b.attrs["data-language"] != string(l) || b.attrs["lang"] != string(l) || b.attrs["id"] != "language-"+string(l) {
-			t.Errorf("language button %d = %v, want #language-%s with data-language and lang %s", i, b.attrs, l, l)
+		if b.attrs["data-language"] != string(l) || b.attrs["id"] != "language-"+string(l) || b.attrs["data-i18n"] != keys[string(l)] {
+			t.Errorf("language button %d = %v, want #language-%s with data-language %s and data-i18n %s", i, b.attrs, l, l, keys[string(l)])
+		}
+		if _, ok := b.attrs["lang"]; ok {
+			t.Errorf("the %s button has a lang of its own", l)
 		}
 		if b.allText() != names[string(l)] {
 			t.Errorf("the %s button says %q, want %q", l, b.allText(), names[string(l)])
