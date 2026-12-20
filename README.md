@@ -169,9 +169,14 @@ This quiz deliberately collects no personal data: anonymous answers, deleted aft
 
 ## Unfinished parts
 
-- **The per-client rate limit is built but not deployed:** `waf.yaml` is ready, but the live demo runs without it to keep its idle cost near zero.
-- **Continuous deployment:** [GitHub Actions](.github/workflows/test.yml) runs every check on each push, DynamoDB Local included, but deploying is still `scripts/deploy.sh` by hand, so no AWS credentials live in CI.
-- **Not planned for the MVP:** a custom domain, alarms and dashboards.
+**Required by the brief: nothing is unfinished.** Every requirement is done, tested and deployed; the table in [Scope](#scope-the-brief-and-beyond) says where to check each one. The HIPAA part is notes, as the brief asks, not an implementation: [What would change for real health data](#what-would-change-for-real-health-data-hipaa) describes it, and none of it is built, because the quiz stores no health data tied to a person.
+
+**Not required, and only partly done:**
+
+- **Per-client rate limit: built, not deployed.** `waf.yaml` and `scripts/deploy-waf.sh` are ready and tested against the template, but the live demo runs without the WAF to keep its idle cost near zero. Without it, the API's throttles cap cost for everyone together, not per client (see [Rate limiting](#rate-limiting)).
+- **Continuous deployment: only the testing half.** [GitHub Actions](.github/workflows/test.yml) runs every check on each push, DynamoDB Local included, but deploying is still `scripts/deploy.sh` by hand, so no AWS credentials live in CI.
+
+**Not required, and not started:** a custom domain (which would also allow a TLS policy that refuses old clients), alarms and dashboards.
 
 ## Deviations from the required tech
 
