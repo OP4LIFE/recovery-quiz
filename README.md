@@ -181,14 +181,15 @@ One change from the original plan, not from the brief: the plan had the frontend
 
 ## Time spent
 
-About 8 hours over two afternoons, measured from the commit timestamps (`git log --date=iso`), which leave out the reading and planning before each day's first commit:
+About 8 hours over two afternoons, plus a short docs pass on a third morning, measured from the commit timestamps (`git log --date=iso`), which leave out the reading and planning before each day's first commit:
 
 - **18 December 2026, about 4 hours** (first commit 15:45, last 19:56): everything the brief asks for, US-01..US-17, deployed and linked above.
-- **19 December 2026, about 4 hours** (from 15:21): the stories beyond the brief, US-18..US-21 (see [Scope](#scope-the-brief-and-beyond)), and a review pass over the README and code.
+- **19 December 2026, about 4 hours** (first commit 15:21, last 19:27): the stories beyond the brief, US-18..US-21 (see [Scope](#scope-the-brief-and-beyond)), and a review pass over the README and code.
+- **20 December 2026, under an hour:** documentation only (a deploy troubleshooting note, and this README brought up to date).
 
 ## How I used AI
 
-The brief allows AI tools; I built this with Claude Code, and that is why there are far more lines of tests (about 14,000) than of code (about 3,700). The workflow:
+The brief allows AI tools; I built this with Claude Code, and that is why there are far more lines of tests (about 16,000) than of code (about 4,700 of Go and JavaScript). The workflow:
 
 1. **Plan before code.** The brief became user stories with acceptance criteria ([docs/user-stories.md](docs/user-stories.md)) and a build order ([docs/mvp-plan.md](docs/mvp-plan.md)), before the first line of Go.
 2. **One acceptance test per criterion.** Each story has a `usNN_acceptance_test.go` with one test per criterion, against the real question bank, so "done" means a test says so, not that the code looks right.
